@@ -102,9 +102,9 @@ Other clients (OpenClaw, Hermes, Codex CLI) are covered under [Other MCP clients
 
 ## Tools
 
-mitre-mcp registers **42 tools**, **3 resources**, and **4 prompts**. The 22 core ATT&CK tools work with no configuration. The 18 SOC tools require the matching integration to be configured (the 2 cross-stack tools degrade gracefully to whatever is connected).
+mitre-mcp registers **42 tools**, **3 resources**, and **4 prompts**. The 27 core ATT&CK tools, including campaign and Navigator tools, work with no configuration. The 15 SOC tools require the matching integration to be configured.
 
-### Core ATT&CK tools (22)
+### Core ATT&CK tools (27)
 
 | Tool | Description |
 |------|-------------|
@@ -604,7 +604,7 @@ responses return local errors without remote body text or exception causes.
 
 ### ATT&CK evidence boundaries
 
-All 39 tools, 3 resources, and 4 prompt templates treat downloaded ATT&CK,
+All 42 tools, 3 resources, and 4 prompt templates treat downloaded ATT&CK,
 configured SOC responses, and caller incident fields as untrusted evidence.
 Tool and resource descriptions state this policy. Fixed MCP `_meta.externalData`
 provenance remains outside returned objects, including structured results and

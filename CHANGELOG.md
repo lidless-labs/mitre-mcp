@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Docs
 - Rewrote the README to lead with what mitre-mcp is, why it exists, and how it
   differs, with a copy-paste `npx -y mitre-mcp` MCP client config and the full
-  39-tool / 3-resource / 4-prompt reference verified against the server source.
+  42-tool / 3-resource / 4-prompt reference verified against the server source.
 - Added a "Why not something else?" comparison and a "What mitre-mcp is not"
   boundaries section.
 - Switched example SOC hosts to the RFC 5737 documentation address

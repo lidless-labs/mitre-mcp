@@ -648,7 +648,7 @@ describe("v18 detection tools", () => {
         { id: "x-mitre-data-component--filename", type: "x-mitre-data-component", name: "Filename" },
         { id: "x-mitre-data-component--fileless", type: "x-mitre-data-component", name: "Fileless" },
         { id: "x-mitre-detection-strategy--process", type: "x-mitre-detection-strategy", name: "Process strategy", description: "Review process telemetry.", external_references: [{ source_name: "mitre-attack", external_id: "DET0001" }], x_mitre_analytic_refs: ["x-mitre-analytic--process", "x-mitre-analytic--deprecated", "x-mitre-analytic--revoked"] },
-        { id: "x-mitre-analytic--process", type: "x-mitre-analytic", name: "Process analytic", description: "Distinctive v18 beacon sequence.", external_references: [{ source_name: "mitre-attack", external_id: "AN0001" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: ["x-mitre-data-component--proc-creation", "x-mitre-data-component--proc-access"].map((ref) => ({ x_mitre_data_component_ref: ref, name: "WinEventLog:Sysmon", channel: "Security" })), x_mitre_mutable_elements: [{ field: "process name", description: "May vary." }] },
+        { id: "x-mitre-analytic--process", type: "x-mitre-analytic", name: "Process analytic", description: "Distinctive v18 beacon sequence." + "x".repeat(5000), external_references: [{ source_name: "mitre-attack", external_id: "AN0001" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: ["x-mitre-data-component--proc-creation", "x-mitre-data-component--proc-access"].map((ref) => ({ x_mitre_data_component_ref: ref, name: "WinEventLog:Sysmon", channel: "Security" })), x_mitre_mutable_elements: [{ field: "process name", description: "May vary." }] },
         { id: "x-mitre-analytic--network", type: "x-mitre-analytic", name: "Network analytic", description: "Distinctive network beacon sequence.", external_references: [{ source_name: "mitre-attack", external_id: "AN0002" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--network-flow", name: "WinEventLog:Sysmon", channel: "Security" }] },
         { id: "x-mitre-analytic--file", type: "x-mitre-analytic", name: "File analytic", description: "Distinctive file beacon sequence.", external_references: [{ source_name: "mitre-attack", external_id: "AN0003" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--file-access", name: "WinEventLog:Sysmon", channel: "Security" }] },
         { id: "x-mitre-analytic--deprecated", type: "x-mitre-analytic", name: "Deprecated analytic", description: "retired-marker-signal", external_references: [{ source_name: "mitre-attack", external_id: "AN0004" }], x_mitre_deprecated: true, x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--filename", name: "RetiredLog", channel: "Security" }] },
@@ -715,15 +715,11 @@ describe("v18 detection tools", () => {
       const analyticResult = JSON.parse((analytic.content as { text: string }[])[0].text);
       expect(analyticResult.logSources[0]).toMatchObject({ dataComponent: "Process Creation", logSourceName: "WinEventLog:Sysmon", channel: "Security" });
       expect(analyticResult.mutableElements).toEqual([{ field: "process name", description: "May vary." }]);
+      expect(analyticResult.description).toHaveLength(4000);
+      expect(analyticResult._trust.truncated).toBe(true);
       const unknownAnalytic = await client.callTool({ name: "mitre_get_analytic", arguments: { id: "AN9999" } });
       expect(unknownAnalytic.isError).toBe(true);
       expect((unknownAnalytic.content as { text: string }[])[0].text).toContain("AN9999");
-      const allStrategies = await client.callTool({ name: "mitre_search_detection_strategies", arguments: {} });
-      expect(JSON.parse((allStrategies.content as { text: string }[])[0].text).strategies.length).toBeLessThanOrEqual(50);
-      for (const args of [{ query: "Network strategy" }, { technique: "T1566" }, { platform: "Windows" }, { dataComponent: "Network Traffic" }]) {
-        const filtered = await client.callTool({ name: "mitre_search_detection_strategies", arguments: args });
-        expect(JSON.parse((filtered.content as { text: string }[])[0].text).strategies.length, JSON.stringify(args)).toBeGreaterThan(0);
-      }
       const retiredStrategy = await client.callTool({ name: "mitre_get_detection_strategy", arguments: { id: "DET0004" } });
       expect(JSON.parse((retiredStrategy.content as { text: string }[])[0].text).deprecated).toBe(true);
       const retiredAnalytic = await client.callTool({ name: "mitre_get_analytic", arguments: { id: "AN0004" } });
@@ -785,6 +781,110 @@ describe("v18 detection tools", () => {
     } finally {
       await client.close();
       await server.close();
+    }
+  });
+});
+
+describe("detection strategy search", () => {
+  const makeClient = async (strategyCount = 3) => {
+    const config: MitreConfig = { dataDir: "/unused", matrices: ["enterprise"], updateInterval: 86400, soc: {} };
+    const store = new AttackDataStore(config);
+    const objects: any[] = [
+      { id: "attack-pattern--t1059", type: "attack-pattern", name: "Command Interpreter", external_references: [{ source_name: "mitre-attack", external_id: "T1059" }] },
+      { id: "attack-pattern--t1566", type: "attack-pattern", name: "Phishing", external_references: [{ source_name: "mitre-attack", external_id: "T1566" }] },
+      { id: "attack-pattern--t1003", type: "attack-pattern", name: "Credential Dumping", external_references: [{ source_name: "mitre-attack", external_id: "T1003" }] },
+      { id: "x-mitre-data-component--process", type: "x-mitre-data-component", name: "Process Creation" },
+      { id: "x-mitre-data-component--network", type: "x-mitre-data-component", name: "Network Flow" },
+      { id: "x-mitre-data-component--file", type: "x-mitre-data-component", name: "File Access" },
+    ];
+    const records = [
+      { label: "Process", platform: "Windows", component: "process", technique: "t1059" },
+      { label: "Network", platform: "Linux", component: "network", technique: "t1566" },
+      { label: "File", platform: "macOS", component: "file", technique: "t1003" },
+    ];
+    for (let index = 0; index < strategyCount; index++) {
+      const record = records[index % records.length];
+      const suffix = String(index + 1).padStart(4, "0");
+      const strategyStixId = `x-mitre-detection-strategy--search-${suffix}`;
+      const analyticStixId = `x-mitre-analytic--search-${suffix}`;
+      const techniqueStixId = `attack-pattern--${record.technique}`;
+      objects.push(
+        { id: analyticStixId, type: "x-mitre-analytic", name: `${record.label} analytic`, description: `${record.label} analytic detail`, external_references: [{ source_name: "mitre-attack", external_id: `AN${suffix}` }], x_mitre_platforms: [record.platform], x_mitre_log_source_references: [{ x_mitre_data_component_ref: `x-mitre-data-component--${record.component}`, name: "Example Log", channel: "Security" }] },
+        { id: strategyStixId, type: "x-mitre-detection-strategy", name: `${record.label} strategy`, description: `${record.label} strategy detail`, external_references: [{ source_name: "mitre-attack", external_id: `DET${suffix}` }], x_mitre_analytic_refs: [analyticStixId] },
+        { id: `relationship--search-${suffix}`, type: "relationship", relationship_type: "detects", source_ref: strategyStixId, target_ref: techniqueStixId },
+      );
+    }
+    store.loadFromBundles(new Map([["enterprise", { type: "bundle", id: "bundle--search-fixture", objects } as StixBundle]]));
+    const server = createMcpServer(config, store);
+    const client = new Client({ name: "detection-search-test", version: "1" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    return { client, close: async () => { await client.close(); await server.close(); } };
+  };
+
+  const search = async (client: Client, args: Record<string, unknown> = {}) => {
+    const result = await client.callTool({ name: "mitre_search_detection_strategies", arguments: args });
+    return JSON.parse((result.content as { text: string }[])[0].text);
+  };
+
+  it("each filter narrows the result set independently", async () => {
+    const { client, close } = await makeClient();
+    try {
+      const all = await search(client);
+      expect(all.count).toBe(3);
+      for (const [filter, expectedId] of [
+        [{ platform: "Windows" }, "DET0001"],
+        [{ dataComponent: "Network Flow" }, "DET0002"],
+        [{ technique: "T1566" }, "DET0002"],
+        [{ query: "Network strategy" }, "DET0002"],
+        [{ query: "AN0002" }, "DET0002"],
+        [{ query: "DET0002" }, "DET0002"],
+      ] as const) {
+        const filtered = await search(client, filter);
+        expect(filtered.count, JSON.stringify(filter)).toBe(1);
+        expect(filtered.strategies.map((strategy: { id: string }) => strategy.id), JSON.stringify(filter)).toEqual([expectedId]);
+        expect(filtered.count).toBeLessThan(all.count);
+      }
+    } finally {
+      await close();
+    }
+  });
+
+  it("returns count, bounded result metadata, strategy IDs and names", async () => {
+    const { client, close } = await makeClient();
+    try {
+      const result = await search(client);
+      expect(result).toMatchObject({ count: 3, returned: 3, truncated: false });
+      expect(result.strategies.map(({ id, name }: { id: string; name: string }) => ({ id, name }))).toEqual([
+        { id: "DET0001", name: "Process strategy" },
+        { id: "DET0002", name: "Network strategy" },
+        { id: "DET0003", name: "File strategy" },
+      ]);
+      expect(result.strategies[0].analyticIds).toEqual(["AN0001"]);
+      expect(result._trust).toMatchObject({ trust: "untrusted", usage: "data-only", truncated: false });
+    } finally {
+      await close();
+    }
+  });
+
+  it("returns an empty result for a query with no matches", async () => {
+    const { client, close } = await makeClient();
+    try {
+      expect(await search(client, { query: "no-such-strategy" })).toMatchObject({
+        count: 0, returned: 0, truncated: false, strategies: [],
+      });
+    } finally {
+      await close();
+    }
+  });
+
+  it("reports total matches and truncation when results exceed the limit", async () => {
+    const { client, close } = await makeClient(55);
+    try {
+      expect(await search(client)).toMatchObject({ count: 55, returned: 50, truncated: true });
+    } finally {
+      await close();
     }
   });
 });
