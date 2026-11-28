@@ -3,12 +3,20 @@ import { join } from "node:path";
 import type { MatrixType, MitreConfig, SocConfig } from "./types.js";
 
 const VALID_MATRICES = new Set(["enterprise", "mobile", "ics"]);
+export const DEFAULT_HTTP_TIMEOUT_MS = 30_000;
+export const DEFAULT_DOWNLOAD_TIMEOUT_MS = 900_000;
+const MAX_TIMEOUT_MS = 4_294_967_295;
 
 function timeoutFromEnv(name: string, fallback: number): number {
   const raw = process.env[name];
-  if (raw === undefined || raw.trim() === "") return fallback;
-  const value = Number(raw);
-  return Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+  if (raw === undefined) return fallback;
+  const normalized = raw.trim();
+  const value = Number(normalized);
+  if (!/^\d+$/.test(normalized) || !Number.isInteger(value) || value < 1 || value > MAX_TIMEOUT_MS) {
+    console.warn(`${name} must be an integer from 1 to ${MAX_TIMEOUT_MS}; using the default of ${fallback} ms.`);
+    return fallback;
+  }
+  return value;
 }
 
 function loadSocConfig(): SocConfig {
@@ -71,8 +79,8 @@ export function loadConfig(): MitreConfig {
     dataDir,
     matrices,
     updateInterval: isNaN(updateInterval) ? 86400 : updateInterval,
-    httpTimeoutMs: timeoutFromEnv("MITRE_HTTP_TIMEOUT_MS", 30_000),
-    downloadTimeoutMs: timeoutFromEnv("MITRE_DOWNLOAD_TIMEOUT_MS", 120_000),
+    httpTimeoutMs: timeoutFromEnv("MITRE_HTTP_TIMEOUT_MS", DEFAULT_HTTP_TIMEOUT_MS),
+    downloadTimeoutMs: timeoutFromEnv("MITRE_DOWNLOAD_TIMEOUT_MS", DEFAULT_DOWNLOAD_TIMEOUT_MS),
     soc: loadSocConfig(),
   };
 }

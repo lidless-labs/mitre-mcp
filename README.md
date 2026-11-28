@@ -211,8 +211,10 @@ mitre-mcp registers **39 tools**, **3 resources**, and **4 prompts**. The 19 cor
 | `MITRE_DATA_DIR` | `~/.mitre-mcp/data` | Local cache directory for STIX bundles |
 | `MITRE_MATRICES` | `enterprise` | Comma-separated matrices: `enterprise`, `mobile`, `ics` |
 | `MITRE_UPDATE_INTERVAL` | `86400` | Auto-update check interval in seconds (default 24h) |
-| `MITRE_DOWNLOAD_TIMEOUT_MS` | `120000` | Timeout for each STIX bundle download in milliseconds |
+| `MITRE_DOWNLOAD_TIMEOUT_MS` | `900000` | Total timeout for each STIX bundle download, including the response body, in milliseconds (15 minutes for large bundles on slow links) |
 | `MITRE_HTTP_TIMEOUT_MS` | `30000` | Timeout for each SOC HTTP request in milliseconds |
+
+Timeout values must be whole milliseconds from `1` through `4294967295`. Invalid values fall back to the documented default and emit a warning. STIX downloads use a total deadline that includes receiving and parsing the response body.
 
 ### SOC integration (all optional)
 

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Agent } from "undici";
+import { DEFAULT_HTTP_TIMEOUT_MS } from "../config.js";
 import { socFailure, socRequestError } from "./util.js";
 import type { SocConfig } from "../types.js";
 
@@ -20,8 +21,6 @@ export interface SocResponse<T = unknown> {
 }
 
 const MAX_RESPONSE_BYTES = 1_048_576;
-const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
-
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     const abort = () => reject(signal.reason);
@@ -42,7 +41,7 @@ async function socFetch(
   url: string,
   options: RequestInit & { rejectUnauthorized?: boolean; requestTimeoutMs?: number } = {},
 ): Promise<Response> {
-  const { rejectUnauthorized, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, ...fetchOpts } = options;
+  const { rejectUnauthorized, requestTimeoutMs = DEFAULT_HTTP_TIMEOUT_MS, ...fetchOpts } = options;
   const signal = options.signal || AbortSignal.timeout(requestTimeoutMs);
   const agent = rejectUnauthorized === false ? new Agent({ connect: { rejectUnauthorized: false } }) : undefined;
   let response: Response | undefined;
@@ -104,7 +103,7 @@ export class WazuhClient {
   private token: string | null = null;
   private tokenExpiry = 0;
 
-  constructor(config: NonNullable<SocConfig["wazuh"]>, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
+  constructor(config: NonNullable<SocConfig["wazuh"]>, requestTimeoutMs = DEFAULT_HTTP_TIMEOUT_MS) {
     this.operationScope = targetScope(config.url);
     this.baseUrl = config.url.replace(/\/$/, "");
     this.username = config.username;
@@ -190,7 +189,7 @@ export class TheHiveClient {
   private apiKey: string;
   private requestTimeoutMs: number;
 
-  constructor(config: NonNullable<SocConfig["thehive"]>, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
+  constructor(config: NonNullable<SocConfig["thehive"]>, requestTimeoutMs = DEFAULT_HTTP_TIMEOUT_MS) {
     this.operationScope = targetScope(config.url);
     this.baseUrl = config.url.replace(/\/$/, "");
     this.apiKey = config.apiKey;
@@ -238,7 +237,7 @@ export class CortexClient {
   private apiKey: string;
   private requestTimeoutMs: number;
 
-  constructor(config: NonNullable<SocConfig["cortex"]>, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
+  constructor(config: NonNullable<SocConfig["cortex"]>, requestTimeoutMs = DEFAULT_HTTP_TIMEOUT_MS) {
     this.operationScope = targetScope(config.url);
     this.baseUrl = config.url.replace(/\/$/, "");
     this.apiKey = config.apiKey;
@@ -287,7 +286,7 @@ export class MispClient {
   private verifySsl: boolean;
   private requestTimeoutMs: number;
 
-  constructor(config: NonNullable<SocConfig["misp"]>, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
+  constructor(config: NonNullable<SocConfig["misp"]>, requestTimeoutMs = DEFAULT_HTTP_TIMEOUT_MS) {
     this.operationScope = targetScope(config.url);
     this.baseUrl = config.url.replace(/\/$/, "");
     this.apiKey = config.apiKey;
