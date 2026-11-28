@@ -63,6 +63,7 @@ export class AttackDataStore {
   private dataComponentsByMatrix: Map<MatrixType, AttackDataComponent[]> = new Map();
   private relationshipsByMatrix: Map<MatrixType, AttackRelationship[]> = new Map();
   private relationships: AttackRelationship[] = [];
+  private replacements: Map<string, { id: string; name: string }> = new Map();
 
   private config: MitreConfig;
   private loaded = false;
@@ -109,6 +110,7 @@ export class AttackDataStore {
   loadFromBundles(bundles: Map<MatrixType, StixBundle>): void {
     const next = new AttackDataStore(this.config);
     for (const [matrix, bundle] of bundles) next.indexBundle(bundle, matrix);
+    next.indexReplacements();
     // Parsing completes before replacement. This synchronous section cannot
     // interleave with another request on the Node event loop.
     this.techniques = next.techniques;
@@ -137,7 +139,22 @@ export class AttackDataStore {
     this.dataComponentsByMatrix = next.dataComponentsByMatrix;
     this.relationshipsByMatrix = next.relationshipsByMatrix;
     this.relationships = next.relationships;
+    this.replacements = next.replacements;
     this.loaded = true;
+  }
+
+  private indexReplacements(): void {
+    for (const relationship of this.relationships) {
+      if (relationship.relationshipType !== "revoked-by") continue;
+      const targetRef = relationship.targetRef;
+      const replacement = this.techniquesByStixId.get(targetRef)
+        ?? this.groupsByStixId.get(targetRef)
+        ?? this.softwareByStixId.get(targetRef)
+        ?? this.mitigationsByStixId.get(targetRef);
+      if (replacement) {
+        this.replacements.set(relationship.sourceRef, { id: replacement.id, name: replacement.name });
+      }
+    }
   }
 
   private indexBundle(bundle: StixBundle, matrix: MatrixType): void {
@@ -268,6 +285,10 @@ export class AttackDataStore {
 
   getTechniqueByStixId(stixId: string): AttackTechnique | undefined {
     return this.techniquesByStixId.get(stixId);
+  }
+
+  getReplacement(stixId: string): { id: string; name: string } | undefined {
+    return this.replacements.get(stixId);
   }
 
   getAllTechniques(includeDeprecated = false): AttackTechnique[] {

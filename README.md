@@ -108,7 +108,7 @@ mitre-mcp registers **39 tools**, **3 resources**, and **4 prompts**. The 19 cor
 
 | Tool | Description |
 |------|-------------|
-| `mitre_get_technique` | Get full details of a technique by ID (T1059, T1059.001) |
+| `mitre_get_technique` | Get full details of a technique by ID (T1059, T1059.001), including replacement details for revoked techniques |
 | `mitre_search_techniques` | Search techniques by keyword, tactic, platform, data source |
 | `mitre_list_tactics` | List all tactics in kill-chain order |
 | `mitre_get_tactic` | Get tactic details with all associated techniques |

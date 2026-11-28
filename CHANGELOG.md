@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Revoked technique, group, software, and mitigation lookups now include the
+  replacement ID and name when the ATT&CK bundle provides a `revoked-by` link.
+- `attack technique <id>` now prints the replacement for revoked techniques.
+
 ### Docs
 - Rewrote the README to lead with what mitre-mcp is, why it exists, and how it
   differs, with a copy-paste `npx -y mitre-mcp` MCP client config and the full

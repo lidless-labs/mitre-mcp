@@ -45,6 +45,15 @@ describe("run", () => {
     expect(out.join("\n")).toContain("Command and Scripting Interpreter");
   });
 
+  it("prints a revoked technique's replacement", async () => {
+    const { out, deps } = capture({
+      getTechnique: vi.fn().mockReturnValue({ id: "T1143", name: "Hidden Window", stixId: "attack-pattern--old", revoked: true }),
+      getReplacement: vi.fn().mockReturnValue({ id: "T1564.003", name: "Hidden Window" }),
+    });
+    expect(await run(["technique", "T1143"], deps)).toBe(0);
+    expect(out.join("\n")).toContain("T1564.003");
+  });
+
   it("exits 1 when a lookup returns nothing", async () => {
     const { err, deps } = capture({ getTechnique: vi.fn().mockReturnValue(undefined) });
     expect(await run(["technique", "T9999"], deps)).toBe(1);

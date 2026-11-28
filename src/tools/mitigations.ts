@@ -38,6 +38,8 @@ export function registerMitigationTools(
             description: t.description,
           }));
 
+        const revokedBy = mitigation.revoked ? store.getReplacement(mitigation.stixId) : undefined;
+
         return {
           content: [
             {
@@ -47,6 +49,7 @@ export function registerMitigationTools(
                   id: mitigation.id,
                   name: mitigation.name,
                   description: mitigation.description,
+                  ...(revokedBy ? { revokedBy, note: `${mitigation.id} was revoked, see ${revokedBy.id}` } : {}),
                   techniques,
                   references: mitigation.references,
                 },

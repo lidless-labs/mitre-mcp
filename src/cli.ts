@@ -37,7 +37,14 @@ function searchByType(store: AttackDataStore, query: string, type?: string): unk
 // Only read/lookup methods of AttackDataStore (a local read-only data cache) are
 // reachable here, so the CLI cannot mutate or refresh the underlying data.
 const COMMANDS: Record<string, CommandSpec> = {
-  technique: { arg: "id", run: (s, a) => s.getTechnique(a.value as string) },
+  technique: { arg: "id", run: (s, a) => {
+    const technique = s.getTechnique(a.value as string);
+    if (!technique?.revoked) return technique;
+    const revokedBy = s.getReplacement(technique.stixId);
+    return revokedBy
+      ? { ...technique, revokedBy, note: `${technique.id} was revoked, see ${revokedBy.id}` }
+      : technique;
+  } },
   tactic: { arg: "id", run: (s, a) => s.getTactic(a.value as string) },
   tactics: { run: (s) => s.getAllTactics() },
   group: { arg: "id", run: (s, a) => s.getGroup(a.value as string) },
@@ -139,7 +146,11 @@ function summarize(item: unknown): string {
   if (item && typeof item === "object") {
     const o = item as Record<string, unknown>;
     const keys = ["id", "attackId", "name", "shortName", "type"].filter((k) => k in o);
-    if (keys.length) return keys.map((k) => `${k}=${String(o[k])}`).join("  ");
+    if (keys.length) {
+      const summary = keys.map((k) => `${k}=${String(o[k])}`).join("  ");
+      const revokedBy = o.revokedBy as { id?: string; name?: string } | undefined;
+      return revokedBy ? `${summary}  revokedBy=${revokedBy.id} (${revokedBy.name})` : summary;
+    }
     return JSON.stringify(o);
   }
   return String(item);
