@@ -78,6 +78,7 @@ export function registerTechniqueTools(
           isSubtechnique: technique.isSubtechnique,
           deprecated: technique.deprecated,
           revoked: technique.revoked,
+          ...store.getRevocationInfo(technique),
           mitigations,
           procedures,
           subtechniques,

@@ -7,6 +7,7 @@ import type {
   AttackGroup,
   AttackMitigation,
   AttackRelationship,
+  AttackReplacement,
   AttackSoftware,
   AttackTactic,
   AttackTechnique,
@@ -63,6 +64,8 @@ export class AttackDataStore {
   private dataComponentsByMatrix: Map<MatrixType, AttackDataComponent[]> = new Map();
   private relationshipsByMatrix: Map<MatrixType, AttackRelationship[]> = new Map();
   private relationships: AttackRelationship[] = [];
+  private replacementTargets: Map<string, string> = new Map();
+  private replacements: Map<string, AttackReplacement> = new Map();
 
   private config: MitreConfig;
   private loaded = false;
@@ -113,6 +116,7 @@ export class AttackDataStore {
       const bundle = bundles.get(matrix);
       if (bundle) next.indexBundle(bundle, matrix);
     }
+    next.indexReplacements();
     // Parsing completes before replacement. This synchronous section cannot
     // interleave with another request on the Node event loop.
     this.techniques = next.techniques;
@@ -141,7 +145,37 @@ export class AttackDataStore {
     this.dataComponentsByMatrix = next.dataComponentsByMatrix;
     this.relationshipsByMatrix = next.relationshipsByMatrix;
     this.relationships = next.relationships;
+    this.replacements = next.replacements;
     this.loaded = true;
+  }
+
+  private indexReplacements(): void {
+    for (const relationship of this.relationships) {
+      if (relationship.relationshipType !== "revoked-by") continue;
+      this.replacementTargets.set(relationship.sourceRef, relationship.targetRef);
+    }
+
+    for (const sourceRef of this.replacementTargets.keys()) {
+      const visited = new Set([sourceRef]);
+      let targetRef = this.replacementTargets.get(sourceRef);
+      while (targetRef && !visited.has(targetRef)) {
+        visited.add(targetRef);
+        const target = this.getObjectByStixId(targetRef);
+        if (!target) break;
+        if (!target.revoked) {
+          this.replacements.set(sourceRef, { id: target.id, name: target.name });
+          break;
+        }
+        targetRef = this.replacementTargets.get(targetRef);
+      }
+    }
+  }
+
+  private getObjectByStixId(stixId: string): AttackTechnique | AttackGroup | AttackSoftware | AttackMitigation | undefined {
+    return this.techniquesByStixId.get(stixId)
+      ?? this.groupsByStixId.get(stixId)
+      ?? this.softwareByStixId.get(stixId)
+      ?? this.mitigationsByStixId.get(stixId);
   }
 
   private indexBundle(bundle: StixBundle, matrix: MatrixType): void {
@@ -276,6 +310,20 @@ export class AttackDataStore {
 
   getTechniqueByStixId(stixId: string): AttackTechnique | undefined {
     return this.techniquesByStixId.get(stixId);
+  }
+
+  getReplacement(stixId: string): AttackReplacement | undefined {
+    return this.replacements.get(stixId);
+  }
+
+  getRevocationInfo(item: { id: string; stixId: string; revoked: boolean }): Partial<{
+    revokedBy: AttackReplacement;
+    note: string;
+  }> {
+    const revokedBy = item.revoked ? this.getReplacement(item.stixId) : undefined;
+    return revokedBy
+      ? { revokedBy, note: `${item.id} was revoked, see ${revokedBy.id}` }
+      : {};
   }
 
   getAllTechniques(includeDeprecated = false): AttackTechnique[] {

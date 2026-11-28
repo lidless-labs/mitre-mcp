@@ -38,6 +38,8 @@ export function registerMitigationTools(
             description: t.description,
           }));
 
+        // ATT&CK rarely links revoked mitigations, but include a replacement when present.
+
         return {
           content: [
             {
@@ -47,6 +49,8 @@ export function registerMitigationTools(
                   id: mitigation.id,
                   name: mitigation.name,
                   description: mitigation.description,
+                  revoked: mitigation.revoked,
+                  ...store.getRevocationInfo(mitigation),
                   techniques,
                   references: mitigation.references,
                 },

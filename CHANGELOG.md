@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Revoked technique, group, software, and mitigation lookups now include the
+  replacement ID and name when the ATT&CK bundle provides a `revoked-by` link.
+- `attack technique <id>` now prints the replacement for revoked techniques.
+
 ### Added
 - Added read-only lookup and search tools for ATT&CK detection strategies and analytics.
 

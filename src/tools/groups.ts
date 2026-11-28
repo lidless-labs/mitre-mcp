@@ -73,6 +73,8 @@ export function registerGroupTools(
                   name: group.name,
                   aliases: group.aliases,
                   description: group.description,
+                  revoked: group.revoked,
+                  ...store.getRevocationInfo(group),
                   techniques,
                   software,
                   references: group.references,

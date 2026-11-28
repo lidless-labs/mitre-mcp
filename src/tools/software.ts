@@ -73,6 +73,8 @@ export function registerSoftwareTools(
                   aliases: sw.aliases,
                   description: sw.description,
                   platforms: sw.platforms,
+                  revoked: sw.revoked,
+                  ...store.getRevocationInfo(sw),
                   techniques,
                   groups,
                   references: sw.references,
