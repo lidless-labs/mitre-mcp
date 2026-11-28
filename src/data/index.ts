@@ -108,7 +108,11 @@ export class AttackDataStore {
 
   loadFromBundles(bundles: Map<MatrixType, StixBundle>): void {
     const next = new AttackDataStore(this.config);
-    for (const [matrix, bundle] of bundles) next.indexBundle(bundle, matrix);
+    const matrixOrder: MatrixType[] = ["enterprise", "mobile", "ics"];
+    for (const matrix of matrixOrder) {
+      const bundle = bundles.get(matrix);
+      if (bundle) next.indexBundle(bundle, matrix);
+    }
     // Parsing completes before replacement. This synchronous section cannot
     // interleave with another request on the Node event loop.
     this.techniques = next.techniques;
@@ -149,8 +153,12 @@ export class AttackDataStore {
 
     const tactics = parseTactics(bundle, ENTERPRISE_TACTIC_ORDER);
     for (const t of tactics) {
+      if (this.tactics.has(t.id)) continue;
+      t.order = this.tactics.size;
       this.tactics.set(t.id, t);
-      this.tacticsByShortName.set(t.shortName, t);
+      if (!this.tacticsByShortName.has(t.shortName)) {
+        this.tacticsByShortName.set(t.shortName, t);
+      }
     }
 
     const groups = parseGroups(bundle);

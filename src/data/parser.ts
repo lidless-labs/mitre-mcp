@@ -22,6 +22,7 @@ import type {
   StixAnalytic,
   StixExternalReference,
   StixIntrusionSet,
+  StixMatrix,
   StixMalware,
   StixObject,
   StixRelationship,
@@ -108,23 +109,30 @@ export function parseAnalytics(bundle: StixBundle): AttackAnalytic[] {
 
 export function parseTactics(
   bundle: StixBundle,
-  tacticOrder: Record<string, number>,
+  fallbackOrder: Record<string, number>,
 ): AttackTactic[] {
   const tactics = bundle.objects.filter(
     (obj): obj is StixTactic => obj.type === "x-mitre-tactic" && !!obj.name,
   );
 
+  const matrix = bundle.objects.find((obj) => obj.type === "x-mitre-matrix") as StixMatrix | undefined;
+  // Use the legacy table only for bundles that have no matrix object.
+  const matrixOrder = matrix
+    ? new Map((Array.isArray(matrix.tactic_refs) ? matrix.tactic_refs : []).map((ref, index) => [ref, index]))
+    : undefined;
+
   return tactics
-    .map((t) => {
+    .map((t, sourceIndex) => {
       const id = getExternalId(t.external_references);
       const shortName = t.x_mitre_shortname || "";
+      const matrixIndex = matrixOrder?.get(t.id);
       return {
         id,
         stixId: t.id,
         name: t.name || "",
         shortName,
         description: t.description || "",
-        order: tacticOrder[shortName] ?? 99,
+        order: matrixIndex ?? (matrixOrder ? matrixOrder.size + sourceIndex : fallbackOrder[shortName] ?? 99),
       };
     })
     .sort((a, b) => a.order - b.order);

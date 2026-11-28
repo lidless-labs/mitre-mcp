@@ -323,6 +323,40 @@ describe("parseTactics", () => {
     const execution = tactics.find((t) => t.shortName === "execution");
     expect(execution!.id).toBe("TA0002");
   });
+
+  it("uses tactic_refs order from the bundle matrix, including tactics absent from the fallback table", () => {
+    const matrixBundle: StixBundle = {
+      type: "bundle",
+      id: "bundle--matrix-order",
+      objects: [
+        { id: "x-mitre-tactic--future", type: "x-mitre-tactic", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Future Tactic", x_mitre_shortname: "future-tactic", external_references: [{ source_name: "mitre-attack", external_id: "TA9999" }] },
+        { id: "x-mitre-tactic--execution", type: "x-mitre-tactic", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Execution", x_mitre_shortname: "execution", external_references: [{ source_name: "mitre-attack", external_id: "TA0002" }] },
+        { id: "x-mitre-tactic--initial-access", type: "x-mitre-tactic", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Initial Access", x_mitre_shortname: "initial-access", external_references: [{ source_name: "mitre-attack", external_id: "TA0001" }] },
+        { id: "x-mitre-matrix--enterprise", type: "x-mitre-matrix", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Enterprise ATT&CK", tactic_refs: ["x-mitre-tactic--future", "x-mitre-tactic--execution", "x-mitre-tactic--initial-access"] },
+      ],
+    };
+
+    expect(parseTactics(matrixBundle, ENTERPRISE_TACTIC_ORDER).map((tactic) => tactic.shortName)).toEqual([
+      "future-tactic", "execution", "initial-access",
+    ]);
+  });
+
+  it("falls back to the table when no matrix exists and preserves unlisted tactics", () => {
+    const fallbackBundle: StixBundle = {
+      ...mockBundle,
+      objects: [...mockBundle.objects, {
+        id: "x-mitre-tactic--future",
+        type: "x-mitre-tactic",
+        created: "2025-01-01T00:00:00Z",
+        modified: "2025-01-01T00:00:00Z",
+        name: "Future Tactic",
+        x_mitre_shortname: "future-tactic",
+        external_references: [{ source_name: "mitre-attack", external_id: "TA9999" }],
+      }],
+    };
+    const tactics = parseTactics(fallbackBundle, ENTERPRISE_TACTIC_ORDER);
+    expect(tactics.map((tactic) => tactic.shortName)).toEqual(["initial-access", "execution", "future-tactic"]);
+  });
 });
 
 describe("parseGroups", () => {

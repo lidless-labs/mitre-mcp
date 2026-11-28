@@ -386,6 +386,46 @@ describe("AttackDataStore - Technique queries", () => {
   });
 });
 
+describe("AttackDataStore - Matrix tactic ordering", () => {
+  it("keeps matrix order stable with enterprise first and prevents later matrices overwriting tactics", () => {
+    const tactic = (id: string, shortName: string, name: string) => ({
+      id: `x-mitre-tactic--${id}`,
+      type: "x-mitre-tactic",
+      created: "2025-01-01T00:00:00Z",
+      modified: "2025-01-01T00:00:00Z",
+      name,
+      x_mitre_shortname: shortName,
+      external_references: [{ source_name: "mitre-attack", external_id: `TA${id}` }],
+    });
+    const enterprise: StixBundle = {
+      type: "bundle",
+      id: "bundle--enterprise",
+      objects: [
+        tactic("0006", "stealth", "Enterprise Stealth"),
+        tactic("0002", "execution", "Enterprise Execution"),
+        tactic("0001", "initial-access", "Initial Access"),
+        { id: "x-mitre-matrix--enterprise", type: "x-mitre-matrix", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Enterprise ATT&CK", tactic_refs: ["x-mitre-tactic--0006", "x-mitre-tactic--0002", "x-mitre-tactic--0001"] },
+      ],
+    };
+    const mobile: StixBundle = {
+      type: "bundle",
+      id: "bundle--mobile",
+      objects: [
+        tactic("1002", "execution", "Mobile Execution"),
+        tactic("1001", "mobile-only", "Mobile Only"),
+        { id: "x-mitre-matrix--mobile", type: "x-mitre-matrix", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Mobile ATT&CK", tactic_refs: ["x-mitre-tactic--1002", "x-mitre-tactic--1001"] },
+      ],
+    };
+    const store = new AttackDataStore({ dataDir: "/tmp/test-mitre", matrices: ["mobile", "enterprise"], updateInterval: 86400 });
+    store.loadFromBundles(new Map([["mobile", mobile], ["enterprise", enterprise]]));
+
+    expect(store.getAllTactics().map((item) => item.name)).toEqual([
+      "Enterprise Stealth", "Enterprise Execution", "Initial Access", "Mobile Execution", "Mobile Only",
+    ]);
+    expect(store.getTactic("execution")?.name).toBe("Enterprise Execution");
+  });
+});
+
 describe("AttackDataStore - Tactic queries", () => {
   let store: AttackDataStore;
 
