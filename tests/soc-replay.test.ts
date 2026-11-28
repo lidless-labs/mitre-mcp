@@ -1,3 +1,4 @@
+// content-guard: allow infrastructure/private-hostname file
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mkdtemp, readdir, readFile, symlink, chmod, open, mkdir, writeFile, unlink } from "node:fs/promises";
 import { constants } from "node:fs";
