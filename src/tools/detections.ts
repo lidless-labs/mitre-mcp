@@ -5,6 +5,28 @@ import { referenceDataJson } from "../output.js";
 
 const RESULT_LIMIT = 50;
 
+function analyticResult(
+  analytic: ReturnType<AttackDataStore["getAllAnalytics"]>[number],
+  componentsByStixId: Map<string, ReturnType<AttackDataStore["getDataComponents"]>[number]>,
+) {
+  return {
+    id: analytic.id,
+    name: analytic.name,
+    description: analytic.description,
+    platforms: analytic.platforms,
+    logSources: analytic.logSourceReferences.map((reference) => ({
+      dataComponent: reference.x_mitre_data_component_ref
+        ? componentsByStixId.get(reference.x_mitre_data_component_ref)?.name ?? reference.x_mitre_data_component_ref
+        : undefined,
+      logSourceName: reference.name,
+      channel: reference.channel,
+    })),
+    mutableElements: analytic.mutableElements,
+    deprecated: analytic.deprecated,
+    revoked: analytic.revoked,
+  };
+}
+
 export function registerDetectionTools(server: McpServer, store: AttackDataStore): void {
   server.tool(
     "mitre_get_detection_strategy",
@@ -14,9 +36,10 @@ export function registerDetectionTools(server: McpServer, store: AttackDataStore
     },
     async ({ id }) => {
       try {
-        const strategy = store
-          .getAllDetectionStrategies()
-          .find((item) => item.id.toUpperCase() === id.toUpperCase());
+        const normalizedId = id.trim().toUpperCase();
+        const strategy = normalizedId
+          ? store.getAllDetectionStrategies().find((item) => item.id !== "" && item.id.toUpperCase() === normalizedId)
+          : undefined;
         if (!strategy) {
           return {
             content: [{ type: "text" as const, text: `Detection strategy ${id} not found` }],
@@ -24,10 +47,15 @@ export function registerDetectionTools(server: McpServer, store: AttackDataStore
           };
         }
 
-        const allAnalytics = store.getAllAnalytics();
+        const analyticsByStixId = new Map(store.getAllAnalytics().map((analytic) => [analytic.stixId, analytic]));
+        const componentsByStixId = new Map(store.getDataComponents().map((component) => [component.stixId, component]));
         const analytics = strategy.analyticIds
-          .map((analyticId) => allAnalytics.find((item) => item.stixId === analyticId))
+          .map((analyticId) => analyticsByStixId.get(analyticId))
           .filter((analytic) => analytic !== undefined);
+        const analyticIds = strategy.analyticIds.map((analyticId) => {
+          const analytic = analyticsByStixId.get(analyticId);
+          return analytic ? analytic.id : analyticId;
+        });
         const techniques = store
           .getRelationships()
           .filter((relationship) => relationship.sourceRef === strategy.stixId && relationship.relationshipType === "detects")
@@ -43,7 +71,16 @@ export function registerDetectionTools(server: McpServer, store: AttackDataStore
         return {
           content: [{
             type: "text" as const,
-            text: referenceDataJson({ ...strategy, techniques, analytics }, null, 2),
+            text: referenceDataJson({
+              id: strategy.id,
+              name: strategy.name,
+              description: strategy.description,
+              analyticIds,
+              techniques,
+              analytics: analytics.map((analytic) => analyticResult(analytic, componentsByStixId)),
+              deprecated: strategy.deprecated,
+              revoked: strategy.revoked,
+            }, null, 2),
           }],
         };
       } catch {
@@ -63,13 +100,23 @@ export function registerDetectionTools(server: McpServer, store: AttackDataStore
     },
     async ({ query, technique, platform, dataComponent }) => {
       try {
-        const analytics = store.getAllAnalytics();
-        const components = store.getDataComponents();
+        const analyticsByStixId = new Map(store.getAllAnalytics().map((analytic) => [analytic.stixId, analytic]));
+        const componentsByStixId = new Map(store.getDataComponents().map((component) => [component.stixId, component]));
         const relationships = store.getRelationships();
-        const queryText = query?.toLowerCase();
-        const matches = store.getAllDetectionStrategies().filter((strategy) => {
+        const queryText = query?.trim().toLowerCase();
+        const techniqueId = technique?.trim().toUpperCase();
+        const platformName = platform?.trim().toLowerCase();
+        const componentName = dataComponent?.trim().toLowerCase();
+        const allStrategies = store.getAllDetectionStrategies();
+        const matchingStrategyIds = techniqueId
+          ? new Set(relationships
+            .filter((relationship) => relationship.relationshipType === "detects")
+            .filter((relationship) => store.getTechniqueByStixId(relationship.targetRef)?.id.toUpperCase() === techniqueId)
+            .map((relationship) => relationship.sourceRef))
+          : undefined;
+        const matches = allStrategies.filter((strategy) => {
           const strategyAnalytics = strategy.analyticIds
-            .map((analyticId) => analytics.find((analytic) => analytic.stixId === analyticId))
+            .map((analyticId) => analyticsByStixId.get(analyticId))
             .filter((analytic) => analytic !== undefined);
           const searchText = [strategy.id, strategy.name, strategy.description]
             .concat(strategyAnalytics.flatMap((analytic) => [analytic.id, analytic.name, analytic.description]))
@@ -77,25 +124,23 @@ export function registerDetectionTools(server: McpServer, store: AttackDataStore
             .toLowerCase();
 
           if (queryText && !searchText.includes(queryText)) return false;
-          if (platform && !strategyAnalytics.some((analytic) => analytic.platforms.some((value) => value.toLowerCase() === platform.toLowerCase()))) return false;
-          if (dataComponent && !strategyAnalytics.some((analytic) => analytic.logSourceReferences.some((reference) =>
-            components.find((component) => component.stixId === reference.x_mitre_data_component_ref)?.name.toLowerCase().includes(dataComponent.toLowerCase()),
-          ))) return false;
-          if (technique && !relationships.some((relationship) =>
-            relationship.sourceRef === strategy.stixId && relationship.relationshipType === "detects" &&
-            store.getTechniqueByStixId(relationship.targetRef)?.id.toUpperCase() === technique.toUpperCase(),
-          )) return false;
+          if (platformName && !strategyAnalytics.some((analytic) => analytic.platforms.some((value) => value.toLowerCase() === platformName))) return false;
+          if (componentName && !strategyAnalytics.some((analytic) => analytic.logSourceReferences.some((reference) => {
+            const componentId = reference.x_mitre_data_component_ref;
+            return !!componentId && (componentsByStixId.get(componentId)?.name.toLowerCase().includes(componentName) ?? false);
+          }))) return false;
+          if (matchingStrategyIds && !matchingStrategyIds.has(strategy.stixId)) return false;
           return true;
         });
 
-        const strategies = matches.slice(0, RESULT_LIMIT).map((strategy) => {
+        const strategySummaries = matches.slice(0, RESULT_LIMIT).map((strategy) => {
           const linkedAnalytics = strategy.analyticIds
-            .map((analyticId) => analytics.find((analytic) => analytic.stixId === analyticId))
+            .map((analyticId) => analyticsByStixId.get(analyticId))
             .filter((analytic) => analytic !== undefined);
           return {
             id: strategy.id,
             name: strategy.name,
-            description: strategy.description,
+            description: strategy.description.slice(0, 200),
             analyticIds: linkedAnalytics.map((analytic) => analytic.id),
             analytics: linkedAnalytics.map((analytic) => ({ id: analytic.id, name: analytic.name })),
             deprecated: strategy.deprecated,
@@ -108,9 +153,9 @@ export function registerDetectionTools(server: McpServer, store: AttackDataStore
             type: "text" as const,
             text: referenceDataJson({
               count: matches.length,
-              returned: strategies.length,
-              truncated: matches.length > strategies.length,
-              strategies,
+              returned: strategySummaries.length,
+              truncated: matches.length > strategySummaries.length,
+              strategies: strategySummaries,
             }, null, 2),
           }],
         };
@@ -128,24 +173,21 @@ export function registerDetectionTools(server: McpServer, store: AttackDataStore
     },
     async ({ id }) => {
       try {
-        const analytic = store.getAllAnalytics().find((item) => item.id.toUpperCase() === id.toUpperCase());
+        const normalizedId = id.trim().toUpperCase();
+        const analytic = normalizedId
+          ? store.getAllAnalytics().find((item) => item.id !== "" && item.id.toUpperCase() === normalizedId)
+          : undefined;
         if (!analytic) {
           return {
             content: [{ type: "text" as const, text: `Analytic ${id} not found` }],
             isError: true,
           };
         }
-        const components = store.getDataComponents();
-        const logSources = analytic.logSourceReferences.map((reference) => ({
-          dataComponent: components.find((component) => component.stixId === reference.x_mitre_data_component_ref)?.name
-            ?? reference.x_mitre_data_component_ref,
-          logSourceName: reference.name,
-          channel: reference.channel,
-        }));
+        const componentsByStixId = new Map(store.getDataComponents().map((component) => [component.stixId, component]));
         return {
           content: [{
             type: "text" as const,
-            text: referenceDataJson({ ...analytic, logSources }, null, 2),
+            text: referenceDataJson(analyticResult(analytic, componentsByStixId), null, 2),
           }],
         };
       } catch {

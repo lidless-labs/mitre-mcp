@@ -102,9 +102,9 @@ Other clients (OpenClaw, Hermes, Codex CLI) are covered under [Other MCP clients
 
 ## Tools
 
-mitre-mcp registers **42 tools**, **3 resources**, and **4 prompts**. The 27 core ATT&CK tools, including campaign and Navigator tools, work with no configuration. The 15 SOC tools require the matching integration to be configured.
+mitre-mcp registers **42 tools**, **3 resources**, and **4 prompts**. The 22 core ATT&CK tools, 4 campaign tools, and 1 Navigator tool work with no configuration. The 15 SOC tools require the matching integration to be configured.
 
-### Core ATT&CK tools (27)
+### Core ATT&CK tools (22)
 
 | Tool | Description |
 |------|-------------|
