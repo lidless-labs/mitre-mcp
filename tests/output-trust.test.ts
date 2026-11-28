@@ -169,6 +169,9 @@ describe("core tools and resources", () => {
     // while marker values represent caller-supplied filters and incident text.
     const coreArgs: Record<string, Record<string, unknown>> = {
       mitre_get_technique: { techniqueId: "T1059" },
+      mitre_get_detection_strategy: { id: "DET9999" },
+      mitre_search_detection_strategies: { query: marker, technique: marker, platform: marker, dataComponent: marker },
+      mitre_get_analytic: { id: "AN9999" },
       mitre_search_techniques: { query: marker, platform: marker, dataSource: marker },
       mitre_list_tactics: {}, mitre_get_tactic: { tacticId: marker },
       mitre_get_group: { name: marker }, mitre_search_groups: { query: marker }, mitre_list_groups: {},
@@ -182,7 +185,7 @@ describe("core tools and resources", () => {
       mitre_update_data: {}, mitre_data_version: {},
     };
     expect(coreNames.sort()).toEqual(Object.keys(coreArgs).sort());
-    expect(tools).toHaveLength(39);
+    expect(tools).toHaveLength(42);
     for (const name of coreNames) {
       const result = await client.callTool({ name, arguments: coreArgs[name] });
       expect(result.content, name).toEqual(expect.arrayContaining([expect.objectContaining({ type: "text", text: expect.any(String) })]));

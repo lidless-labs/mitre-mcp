@@ -57,6 +57,12 @@ export interface StixTactic extends StixObject {
   x_mitre_shortname?: string;
 }
 
+export interface StixMatrix extends StixObject {
+  type: "x-mitre-matrix";
+  x_mitre_domains?: string[];
+  tactic_refs?: string[];
+}
+
 export interface StixIntrusionSet extends StixObject {
   type: "intrusion-set";
   aliases?: string[];
@@ -234,7 +240,7 @@ export interface AttackReference {
   url?: string;
 }
 
-// Kill chain ordering for enterprise matrix
+// Fallback order for bundles that do not include an x-mitre-matrix object.
 export const ENTERPRISE_TACTIC_ORDER: Record<string, number> = {
   "reconnaissance": 0,
   "resource-development": 1,
@@ -243,13 +249,15 @@ export const ENTERPRISE_TACTIC_ORDER: Record<string, number> = {
   "persistence": 4,
   "privilege-escalation": 5,
   "defense-evasion": 6,
-  "credential-access": 7,
-  "discovery": 8,
-  "lateral-movement": 9,
-  "collection": 10,
-  "command-and-control": 11,
-  "exfiltration": 12,
-  "impact": 13,
+  "stealth": 7,
+  "defense-impairment": 8,
+  "credential-access": 9,
+  "discovery": 10,
+  "lateral-movement": 11,
+  "collection": 12,
+  "command-and-control": 13,
+  "exfiltration": 14,
+  "impact": 15,
 };
 
 export type MatrixType = "enterprise" | "mobile" | "ics";
@@ -351,5 +359,7 @@ export interface MitreConfig {
   dataDir: string;
   matrices: MatrixType[];
   updateInterval: number;
+  httpTimeoutMs?: number;
+  downloadTimeoutMs?: number;
   soc: SocConfig;
 }

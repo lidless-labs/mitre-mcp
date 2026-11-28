@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AttackDataStore } from "../src/data/index.js";
 import { downloadAllMatrices } from "../src/data/loader.js";
+import { loadConfig } from "../src/config.js";
 import type { MitreConfig, StixBundle } from "../src/types.js";
 
 function bundle(id: string): StixBundle {
@@ -16,6 +17,8 @@ function bundle(id: string): StixBundle {
 const dirs: string[] = [];
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 function config(): MitreConfig {
@@ -63,5 +66,65 @@ describe("shared dataset updates", () => {
     await expect(downloadAllMatrices(cfg.dataDir, ["enterprise", "mobile"])).rejects.toThrow(/503/);
     expect(readFileSync(join(cfg.dataDir, "enterprise-attack.json"), "utf8")).toBe(old);
     expect(readFileSync(join(cfg.dataDir, "metadata.json"), "utf8")).toBe("{}");
+  });
+
+  it("times out a stalled STIX download without changing cached files", async () => {
+    const cfg = config();
+    const oldBundle = JSON.stringify(bundle("T1001"));
+    const oldMetadata = JSON.stringify({ lastUpdated: "2026-01-01T00:00:00.000Z", matrices: ["enterprise"] });
+    writeFileSync(join(cfg.dataDir, "enterprise-attack.json"), oldBundle);
+    writeFileSync(join(cfg.dataDir, "metadata.json"), oldMetadata);
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+    })));
+
+    const started = Date.now();
+    await expect(downloadAllMatrices(cfg.dataDir, ["enterprise"], 40)).rejects.toThrow("STIX enterprise download timed out after 40 ms.");
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(readFileSync(join(cfg.dataDir, "enterprise-attack.json"), "utf8")).toBe(oldBundle);
+    expect(readFileSync(join(cfg.dataDir, "metadata.json"), "utf8")).toBe(oldMetadata);
+  });
+
+  it("times out a stalled STIX response body after receiving headers", async () => {
+    const cfg = config();
+    const oldBundle = JSON.stringify(bundle("T1001"));
+    const oldMetadata = JSON.stringify({ lastUpdated: "2026-01-01T00:00:00.000Z", matrices: ["enterprise"] });
+    writeFileSync(join(cfg.dataDir, "enterprise-attack.json"), oldBundle);
+    writeFileSync(join(cfg.dataDir, "metadata.json"), oldMetadata);
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => {
+      const signal = init?.signal;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"type":"bundle","objects":['));
+          signal?.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+        },
+      });
+      return Promise.resolve(new Response(body, { status: 200 }));
+    }));
+
+    await expect(downloadAllMatrices(cfg.dataDir, ["enterprise"], 40)).rejects.toThrow("STIX enterprise download timed out after 40 ms.");
+    expect(readFileSync(join(cfg.dataDir, "enterprise-attack.json"), "utf8")).toBe(oldBundle);
+    expect(readFileSync(join(cfg.dataDir, "metadata.json"), "utf8")).toBe(oldMetadata);
+  });
+
+  it("falls back with a warning when timeout env values are invalid", () => {
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const invalid of ["slow", "0", "1.5", "2147483648", "4294967296"]) {
+      vi.stubEnv("MITRE_HTTP_TIMEOUT_MS", invalid);
+      vi.stubEnv("MITRE_DOWNLOAD_TIMEOUT_MS", invalid);
+      const loaded = loadConfig();
+      expect(loaded.httpTimeoutMs).toBe(30_000);
+      expect(loaded.downloadTimeoutMs).toBe(900_000);
+    }
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining("MITRE_HTTP_TIMEOUT_MS must be an integer from 1 to 2147483647"));
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining("MITRE_DOWNLOAD_TIMEOUT_MS must be an integer from 1 to 2147483647"));
+  });
+
+  it("accepts the maximum timeout value", () => {
+    vi.stubEnv("MITRE_HTTP_TIMEOUT_MS", "2147483647");
+    vi.stubEnv("MITRE_DOWNLOAD_TIMEOUT_MS", "2147483647");
+    const loaded = loadConfig();
+    expect(loaded.httpTimeoutMs).toBe(2_147_483_647);
+    expect(loaded.downloadTimeoutMs).toBe(2_147_483_647);
   });
 });

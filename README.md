@@ -102,14 +102,17 @@ Other clients (OpenClaw, Hermes, Codex CLI) are covered under [Other MCP clients
 
 ## Tools
 
-mitre-mcp registers **39 tools**, **3 resources**, and **4 prompts**. The 19 core ATT&CK tools work with no configuration. The 18 SOC tools require the matching integration to be configured (the 2 cross-stack tools degrade gracefully to whatever is connected).
+mitre-mcp registers **42 tools**, **3 resources**, and **4 prompts**. The 22 core ATT&CK tools, 4 campaign tools, and 1 Navigator tool work with no configuration. The 15 SOC tools require the matching integration to be configured.
 
-### Core ATT&CK tools (19)
+### Core ATT&CK tools (22)
 
 | Tool | Description |
 |------|-------------|
 | `mitre_get_technique` | Get full details of a technique by ID (T1059, T1059.001), including replacement details for revoked techniques |
 | `mitre_search_techniques` | Search techniques by keyword, tactic, platform, data source |
+| `mitre_get_detection_strategy` | Get strategy details by DET ID, including techniques and analytics |
+| `mitre_search_detection_strategies` | Search strategies by keyword, technique, platform, or data component |
+| `mitre_get_analytic` | Get analytic details by AN ID, including log sources and mutable elements |
 | `mitre_list_tactics` | List all tactics in kill-chain order |
 | `mitre_get_tactic` | Get tactic details with all associated techniques |
 | `mitre_get_group` | Get group details including techniques and software used |
@@ -211,6 +214,10 @@ mitre-mcp registers **39 tools**, **3 resources**, and **4 prompts**. The 19 cor
 | `MITRE_DATA_DIR` | `~/.mitre-mcp/data` | Local cache directory for STIX bundles |
 | `MITRE_MATRICES` | `enterprise` | Comma-separated matrices: `enterprise`, `mobile`, `ics` |
 | `MITRE_UPDATE_INTERVAL` | `86400` | Auto-update check interval in seconds (default 24h) |
+| `MITRE_DOWNLOAD_TIMEOUT_MS` | `900000` | Total timeout for each STIX bundle download, including the response body, in milliseconds (15 minutes for large bundles on slow links) |
+| `MITRE_HTTP_TIMEOUT_MS` | `30000` | Timeout for each SOC HTTP request in milliseconds |
+
+Timeout values must be whole milliseconds from `1` through `2147483647`. Invalid values fall back to the documented default and emit a warning. STIX downloads use a total deadline that includes receiving and parsing the response body.
 
 ### SOC integration (all optional)
 
@@ -594,14 +601,15 @@ blindly resubmit to bypass the block. There is no automatic recovery for an
 unknown create outcome. Journal access failures stop writes before submission.
 
 SOC HTTP responses, including Wazuh authentication, have a 1 MiB limit checked
-against both declared and streamed bytes before parsing. A 30-second total
-request deadline includes body completion. For Wazuh this deadline covers both
+against both declared and streamed bytes before parsing. The default
+`MITRE_HTTP_TIMEOUT_MS` value is a 30-second total request deadline that
+includes body completion. For Wazuh this deadline covers both
 authentication and the following API request. Oversized, incomplete, and stalled
 responses return local errors without remote body text or exception causes.
 
 ### ATT&CK evidence boundaries
 
-All 39 tools, 3 resources, and 4 prompt templates treat downloaded ATT&CK,
+All 42 tools, 3 resources, and 4 prompt templates treat downloaded ATT&CK,
 configured SOC responses, and caller incident fields as untrusted evidence.
 Tool and resource descriptions state this policy. Fixed MCP `_meta.externalData`
 provenance remains outside returned objects, including structured results and

@@ -12,7 +12,7 @@ say the task is not done, and do not claim success. Never report results from
 before your final edit; re-run after every change.
 
 ## Project Shape
-- TypeScript MCP server (stdio) for the MITRE ATT&CK knowledge base: 39 tools, 3 resources, 4 prompts. Published to npm as `mitre-mcp` with bin `dist/index.js`.
+- TypeScript MCP server (stdio) for the MITRE ATT&CK knowledge base: 42 tools, 3 resources, 4 prompts. Published to npm as `mitre-mcp` with bin `dist/index.js`.
 - `src/index.ts` is the only entry point (tsup bundles it to ESM with a node shebang). Adding a tool file? Export a `register*Tools(server, store)` function and wire it in `src/index.ts`, or it never loads.
 - Layout: `src/tools/` core ATT&CK tools, `src/soc/` Wazuh/TheHive/Cortex/MISP integration, `src/data/` STIX download/parse/index, plus `config.ts`, `resources.ts`, `prompts.ts`, `types.ts`.
 - ATT&CK data is fetched from MITRE STIX 2.1 bundles on first run and cached under `MITRE_DATA_DIR` (default `~/.mitre-mcp/data`).

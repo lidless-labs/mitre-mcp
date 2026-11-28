@@ -84,7 +84,7 @@ export class AttackDataStore {
 
     if (!bundles) {
       try {
-        bundles = await downloadAllMatrices(dataDir, matrices);
+        bundles = await downloadAllMatrices(dataDir, matrices, this.config.downloadTimeoutMs);
       } catch (error) {
         bundles = loadCachedBundles(dataDir, matrices);
         if (!bundles) {
@@ -101,7 +101,7 @@ export class AttackDataStore {
   // Every session uses this same promise and continues reading the old snapshot
   // while downloads are pending. A failed update is retryable on the next call.
   refresh(): Promise<void> {
-    this.refreshPromise ??= downloadAllMatrices(this.config.dataDir, this.config.matrices)
+    this.refreshPromise ??= downloadAllMatrices(this.config.dataDir, this.config.matrices, this.config.downloadTimeoutMs)
       .then((bundles) => { this.loadFromBundles(bundles); })
       .finally(() => { this.refreshPromise = undefined; });
     return this.refreshPromise;
@@ -109,7 +109,11 @@ export class AttackDataStore {
 
   loadFromBundles(bundles: Map<MatrixType, StixBundle>): void {
     const next = new AttackDataStore(this.config);
-    for (const [matrix, bundle] of bundles) next.indexBundle(bundle, matrix);
+    const matrixOrder: MatrixType[] = ["enterprise", "mobile", "ics"];
+    for (const matrix of matrixOrder) {
+      const bundle = bundles.get(matrix);
+      if (bundle) next.indexBundle(bundle, matrix);
+    }
     next.indexReplacements();
     // Parsing completes before replacement. This synchronous section cannot
     // interleave with another request on the Node event loop.
@@ -164,10 +168,14 @@ export class AttackDataStore {
       this.techniquesByStixId.set(t.stixId, t);
     }
 
-    const tactics = parseTactics(bundle, ENTERPRISE_TACTIC_ORDER);
+    const tactics = parseTactics(bundle, ENTERPRISE_TACTIC_ORDER, matrix);
     for (const t of tactics) {
+      if (this.tactics.has(t.id)) continue;
+      t.order = this.tactics.size;
       this.tactics.set(t.id, t);
-      this.tacticsByShortName.set(t.shortName, t);
+      if (!this.tacticsByShortName.has(t.shortName)) {
+        this.tacticsByShortName.set(t.shortName, t);
+      }
     }
 
     const groups = parseGroups(bundle);

@@ -12,6 +12,7 @@ import type {
   AttackTactic,
   AttackTechnique,
   ENTERPRISE_TACTIC_ORDER,
+  MatrixType,
   StixAttackPattern,
   StixBundle,
   StixCampaign,
@@ -22,6 +23,7 @@ import type {
   StixAnalytic,
   StixExternalReference,
   StixIntrusionSet,
+  StixMatrix,
   StixMalware,
   StixObject,
   StixRelationship,
@@ -108,26 +110,45 @@ export function parseAnalytics(bundle: StixBundle): AttackAnalytic[] {
 
 export function parseTactics(
   bundle: StixBundle,
-  tacticOrder: Record<string, number>,
+  fallbackOrder: Record<string, number>,
+  matrixType?: MatrixType,
 ): AttackTactic[] {
   const tactics = bundle.objects.filter(
     (obj): obj is StixTactic => obj.type === "x-mitre-tactic" && !!obj.name,
   );
 
+  const matrices = bundle.objects.filter((obj) => obj.type === "x-mitre-matrix") as StixMatrix[];
+  const domain = matrixType ? `${matrixType}-attack` : undefined;
+  const usableMatrices = matrices.filter(
+    (matrix) => !matrix.x_mitre_deprecated && !matrix.revoked && Array.isArray(matrix.tactic_refs) && matrix.tactic_refs.length > 0,
+  );
+  const matrix = domain
+    ? usableMatrices.find((candidate) => candidate.x_mitre_domains?.includes(domain))
+    : usableMatrices[0];
+  // Use the legacy table when the bundle has no usable matrix for this domain.
+  const matrixOrder = matrix ? new Map<string, number>() : undefined;
+  matrix?.tactic_refs?.forEach((ref, index) => {
+    if (matrixOrder && !matrixOrder.has(ref)) matrixOrder.set(ref, index);
+  });
+
   return tactics
-    .map((t) => {
+    .map((t, sourceIndex) => {
       const id = getExternalId(t.external_references);
       const shortName = t.x_mitre_shortname || "";
+      const matrixIndex = matrixOrder?.get(t.id);
       return {
         id,
         stixId: t.id,
         name: t.name || "",
         shortName,
         description: t.description || "",
-        order: tacticOrder[shortName] ?? 99,
+        order: matrixIndex ?? (matrixOrder ? matrixOrder.size + sourceIndex : fallbackOrder[shortName] ?? 99),
+        inactive: t.x_mitre_deprecated === true || t.revoked === true,
+        sourceIndex,
       };
     })
-    .sort((a, b) => a.order - b.order);
+    .sort((a, b) => Number(a.inactive) - Number(b.inactive) || a.order - b.order || a.sourceIndex - b.sourceIndex)
+    .map(({ inactive: _inactive, sourceIndex: _sourceIndex, ...tactic }) => tactic);
 }
 
 export function parseGroups(bundle: StixBundle): AttackGroup[] {

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, rmSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { DEFAULT_DOWNLOAD_TIMEOUT_MS } from "../config.js";
 import type { MatrixType, StixBundle } from "../types.js";
 
 const STIX_URLS: Record<MatrixType, string> = {
@@ -54,16 +55,24 @@ export function hasCachedData(
   return matrices.every((m) => existsSync(getCachePath(dataDir, m)));
 }
 
-async function fetchMatrix(matrix: MatrixType): Promise<StixBundle> {
-  const response = await fetch(STIX_URLS[matrix]);
-  if (!response.ok) {
-    throw new Error(`Failed to download ${matrix} ATT&CK data: ${response.status} ${response.statusText}`);
+async function fetchMatrix(matrix: MatrixType, timeoutMs = DEFAULT_DOWNLOAD_TIMEOUT_MS): Promise<StixBundle> {
+  try {
+    const response = await fetch(STIX_URLS[matrix], { signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => undefined);
+      throw new Error(`Failed to download ${matrix} ATT&CK data: ${response.status} ${response.statusText}`);
+    }
+    const data = (await response.json()) as StixBundle;
+    if (data.type !== "bundle" || !Array.isArray(data.objects)) {
+      throw new Error(`Invalid ${matrix} ATT&CK bundle`);
+    }
+    return data;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      throw new Error(`STIX ${matrix} download timed out after ${timeoutMs} ms.`);
+    }
+    throw error;
   }
-  const data = (await response.json()) as StixBundle;
-  if (data.type !== "bundle" || !Array.isArray(data.objects)) {
-    throw new Error(`Invalid ${matrix} ATT&CK bundle`);
-  }
-  return data;
 }
 
 // Stage complete files beside their destination for atomic same-filesystem
@@ -84,8 +93,8 @@ function publish(dataDir: string, files: [string, string][]): void {
   }
 }
 
-export async function downloadMatrix(dataDir: string, matrix: MatrixType): Promise<StixBundle> {
-  const data = await fetchMatrix(matrix);
+export async function downloadMatrix(dataDir: string, matrix: MatrixType, timeoutMs = DEFAULT_DOWNLOAD_TIMEOUT_MS): Promise<StixBundle> {
+  const data = await fetchMatrix(matrix, timeoutMs);
   publish(dataDir, [[getCachePath(dataDir, matrix), JSON.stringify(data)]]);
   return data;
 }
@@ -93,10 +102,11 @@ export async function downloadMatrix(dataDir: string, matrix: MatrixType): Promi
 export async function downloadAllMatrices(
   dataDir: string,
   matrices: MatrixType[],
+  timeoutMs = DEFAULT_DOWNLOAD_TIMEOUT_MS,
 ): Promise<Map<MatrixType, StixBundle>> {
   const bundles = new Map<MatrixType, StixBundle>();
   // Finish every download before touching the live cache.
-  for (const matrix of matrices) bundles.set(matrix, await fetchMatrix(matrix));
+  for (const matrix of matrices) bundles.set(matrix, await fetchMatrix(matrix, timeoutMs));
   const meta: CacheMetadata = {
     lastUpdated: new Date().toISOString(),
     matrices: matrices as string[],

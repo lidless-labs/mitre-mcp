@@ -5,6 +5,7 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { loadConfig } from "./config.js";
 import { AttackDataStore } from "./data/index.js";
 import { registerTechniqueTools } from "./tools/techniques.js";
+import { registerDetectionTools } from "./tools/detections.js";
 import { registerTacticTools } from "./tools/tactics.js";
 import { registerGroupTools } from "./tools/groups.js";
 import { registerSoftwareTools } from "./tools/software.js";
@@ -54,13 +55,14 @@ export function createMcpServer(config: ReturnType<typeof loadConfig>, store: At
     name: "mitre-mcp",
     version: pkg.version,
     description:
-      "MITRE ATT&CK MCP server with SOC integration (Wazuh, TheHive, Cortex, MISP). Technique lookup, threat intelligence, detection coverage, alert mapping, campaign analysis, and cross-stack correlation.",
+      "MITRE ATT&CK MCP server with SOC integration (Wazuh, TheHive, Cortex, MISP). Technique and detection strategy lookup, analytic search, threat intelligence, detection coverage, alert mapping, campaign analysis, and cross-stack correlation.",
   });
 
   installEvidenceBoundary(server);
 
   // Register core ATT&CK tools
   registerTechniqueTools(server, store);
+  registerDetectionTools(server, store);
   registerTacticTools(server, store);
   registerGroupTools(server, store);
   registerSoftwareTools(server, store);
@@ -84,25 +86,25 @@ export function createMcpServer(config: ReturnType<typeof loadConfig>, store: At
   } = {};
 
   if (config.soc.wazuh) {
-    const wazuhClient = new WazuhClient(config.soc.wazuh);
+    const wazuhClient = new WazuhClient(config.soc.wazuh, config.httpTimeoutMs);
     socClients.wazuh = wazuhClient;
     registerWazuhTools(server, store, wazuhClient);
   }
 
   if (config.soc.thehive) {
-    const thehiveClient = new TheHiveClient(config.soc.thehive);
+    const thehiveClient = new TheHiveClient(config.soc.thehive, config.httpTimeoutMs);
     socClients.thehive = thehiveClient;
     registerTheHiveTools(server, store, thehiveClient);
   }
 
   if (config.soc.cortex) {
-    const cortexClient = new CortexClient(config.soc.cortex);
+    const cortexClient = new CortexClient(config.soc.cortex, config.httpTimeoutMs);
     socClients.cortex = cortexClient;
     registerCortexTools(server, store, cortexClient);
   }
 
   if (config.soc.misp) {
-    const mispClient = new MispClient(config.soc.misp);
+    const mispClient = new MispClient(config.soc.misp, config.httpTimeoutMs);
     socClients.misp = mispClient;
     registerMispTools(server, store, mispClient);
   }
