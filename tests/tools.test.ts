@@ -441,7 +441,7 @@ describe("AttackDataStore - Matrix tactic ordering", () => {
         },
       ],
     };
-    const store = new AttackDataStore({ dataDir: "/tmp/test-mitre", matrices: ["mobile"], updateInterval: 86400 });
+    const store = new AttackDataStore({ dataDir: "/tmp/test-mitre", matrices: ["mobile"], updateInterval: 86400, soc: {} });
     store.loadFromBundles(new Map([["mobile", mobileBundle]]));
 
     expect(store.getAllTactics().map((item) => item.shortName)).toEqual(["initial-access", "execution", "legacy-tactic"]);
@@ -476,7 +476,7 @@ describe("AttackDataStore - Matrix tactic ordering", () => {
         { id: "x-mitre-matrix--mobile", type: "x-mitre-matrix", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Mobile ATT&CK", x_mitre_domains: ["mobile-attack"], tactic_refs: ["x-mitre-tactic--1002", "x-mitre-tactic--1001"] },
       ],
     };
-    const store = new AttackDataStore({ dataDir: "/tmp/test-mitre", matrices: ["mobile", "enterprise"], updateInterval: 86400 });
+    const store = new AttackDataStore({ dataDir: "/tmp/test-mitre", matrices: ["mobile", "enterprise"], updateInterval: 86400, soc: {} });
     store.loadFromBundles(new Map([["mobile", mobile], ["enterprise", enterprise]]));
 
     expect(store.getAllTactics().map((item) => item.name)).toEqual([

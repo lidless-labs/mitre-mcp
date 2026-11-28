@@ -341,6 +341,22 @@ describe("parseTactics", () => {
     ]);
   });
 
+  it("keeps the first position when tactic_refs contain duplicate IDs", () => {
+    const duplicateRefsBundle: StixBundle = {
+      type: "bundle",
+      id: "bundle--duplicate-matrix-ref",
+      objects: [
+        { id: "x-mitre-tactic--execution", type: "x-mitre-tactic", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Execution", x_mitre_shortname: "execution" },
+        { id: "x-mitre-tactic--initial-access", type: "x-mitre-tactic", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Initial Access", x_mitre_shortname: "initial-access" },
+        { id: "x-mitre-matrix--enterprise", type: "x-mitre-matrix", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Enterprise ATT&CK", x_mitre_domains: ["enterprise-attack"], tactic_refs: ["x-mitre-tactic--execution", "x-mitre-tactic--initial-access", "x-mitre-tactic--execution"] },
+      ],
+    };
+
+    expect(parseTactics(duplicateRefsBundle, ENTERPRISE_TACTIC_ORDER, "enterprise").map((tactic) => tactic.shortName)).toEqual([
+      "execution", "initial-access",
+    ]);
+  });
+
   it("falls back to the table when no matrix exists and preserves unlisted tactics", () => {
     const fallbackBundle: StixBundle = {
       ...mockBundle,

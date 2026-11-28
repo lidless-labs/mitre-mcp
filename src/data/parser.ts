@@ -126,9 +126,10 @@ export function parseTactics(
     ? usableMatrices.find((candidate) => candidate.x_mitre_domains?.includes(domain))
     : usableMatrices[0];
   // Use the legacy table when the bundle has no usable matrix for this domain.
-  const matrixOrder = matrix
-    ? new Map(matrix.tactic_refs!.map((ref, index) => [ref, index]))
-    : undefined;
+  const matrixOrder = matrix ? new Map<string, number>() : undefined;
+  matrix?.tactic_refs?.forEach((ref, index) => {
+    if (matrixOrder && !matrixOrder.has(ref)) matrixOrder.set(ref, index);
+  });
 
   return tactics
     .map((t, sourceIndex) => {
