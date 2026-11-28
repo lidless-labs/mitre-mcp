@@ -39,11 +39,7 @@ function searchByType(store: AttackDataStore, query: string, type?: string): unk
 const COMMANDS: Record<string, CommandSpec> = {
   technique: { arg: "id", run: (s, a) => {
     const technique = s.getTechnique(a.value as string);
-    if (!technique?.revoked) return technique;
-    const revokedBy = s.getReplacement(technique.stixId);
-    return revokedBy
-      ? { ...technique, revokedBy, note: `${technique.id} was revoked, see ${revokedBy.id}` }
-      : technique;
+    return technique ? { ...technique, ...s.getRevocationInfo(technique) } : technique;
   } },
   tactic: { arg: "id", run: (s, a) => s.getTactic(a.value as string) },
   tactics: { run: (s) => s.getAllTactics() },
@@ -149,7 +145,9 @@ function summarize(item: unknown): string {
     if (keys.length) {
       const summary = keys.map((k) => `${k}=${String(o[k])}`).join("  ");
       const revokedBy = o.revokedBy as { id?: string; name?: string } | undefined;
-      return revokedBy ? `${summary}  revokedBy=${revokedBy.id} (${revokedBy.name})` : summary;
+      const replacement = revokedBy ? `revokedBy=${revokedBy.id} (${revokedBy.name})` : undefined;
+      const note = typeof o.note === "string" ? o.note : undefined;
+      return [summary, replacement, note].filter(Boolean).join("  ");
     }
     return JSON.stringify(o);
   }

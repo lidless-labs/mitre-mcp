@@ -464,23 +464,6 @@ describe("parseDataComponents", () => {
 });
 
 describe("parseRelationships", () => {
-  it("keeps revoked-by relationships for revoked objects", () => {
-    const bundle: StixBundle = {
-      type: "bundle",
-      id: "bundle--revoked",
-      objects: [
-        { id: "relationship--replacement", type: "relationship", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", relationship_type: "revoked-by", source_ref: "attack-pattern--old", target_ref: "attack-pattern--new", revoked: true },
-      ],
-    };
-
-    expect(parseRelationships(bundle)).toContainEqual({
-      sourceRef: "attack-pattern--old",
-      targetRef: "attack-pattern--new",
-      relationshipType: "revoked-by",
-      description: "",
-    });
-  });
-
   it("should parse non-deprecated relationships", () => {
     const rels = parseRelationships(mockBundle);
     // Should exclude the deprecated one

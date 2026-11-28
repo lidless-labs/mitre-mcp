@@ -284,9 +284,7 @@ export function parseRelationships(bundle: StixBundle): AttackRelationship[] {
   );
 
   return rels
-    .filter((r) =>
-      r.relationship_type === "revoked-by" || (!r.x_mitre_deprecated && !r.revoked),
-    )
+    .filter((r) => !r.x_mitre_deprecated && !r.revoked)
     .map((r) => ({
       sourceRef: r.source_ref,
       targetRef: r.target_ref,

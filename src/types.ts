@@ -235,6 +235,11 @@ export interface AttackRelationship {
   description: string;
 }
 
+export interface AttackReplacement {
+  id: string;
+  name: string;
+}
+
 export interface AttackReference {
   source: string;
   url?: string;

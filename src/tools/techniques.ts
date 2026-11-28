@@ -49,10 +49,6 @@ export function registerTechniqueTools(
             })()
           : null;
 
-        const revokedBy = technique.revoked
-          ? store.getReplacement(technique.stixId)
-          : undefined;
-
         // Get procedures (group/software usage)
         const procedures = store
           .getRelationships()
@@ -82,10 +78,7 @@ export function registerTechniqueTools(
           isSubtechnique: technique.isSubtechnique,
           deprecated: technique.deprecated,
           revoked: technique.revoked,
-          ...(revokedBy ? {
-            revokedBy,
-            note: `${technique.id} was revoked, see ${revokedBy.id}`,
-          } : {}),
+          ...store.getRevocationInfo(technique),
           mitigations,
           procedures,
           subtechniques,

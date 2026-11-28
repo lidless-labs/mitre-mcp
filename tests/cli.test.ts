@@ -39,7 +39,10 @@ describe("parseArgs", () => {
 
 describe("run", () => {
   it("prints a found technique and exits 0", async () => {
-    const { out, deps } = capture({ getTechnique: vi.fn().mockReturnValue({ id: "T1059", name: "Command and Scripting Interpreter" }) });
+    const { out, deps } = capture({
+      getTechnique: vi.fn().mockReturnValue({ id: "T1059", name: "Command and Scripting Interpreter" }),
+      getRevocationInfo: vi.fn().mockReturnValue({}),
+    });
     expect(await run(["technique", "T1059"], deps)).toBe(0);
     expect(out.join("\n")).toContain("T1059");
     expect(out.join("\n")).toContain("Command and Scripting Interpreter");
@@ -48,10 +51,11 @@ describe("run", () => {
   it("prints a revoked technique's replacement", async () => {
     const { out, deps } = capture({
       getTechnique: vi.fn().mockReturnValue({ id: "T1143", name: "Hidden Window", stixId: "attack-pattern--old", revoked: true }),
-      getReplacement: vi.fn().mockReturnValue({ id: "T1564.003", name: "Hidden Window" }),
+      getRevocationInfo: vi.fn().mockReturnValue({ revokedBy: { id: "T1564.003", name: "Hidden Window" }, note: "T1143 was revoked, see T1564.003" }),
     });
     expect(await run(["technique", "T1143"], deps)).toBe(0);
     expect(out.join("\n")).toContain("T1564.003");
+    expect(out.join("\n")).toContain("T1143 was revoked, see T1564.003");
   });
 
   it("exits 1 when a lookup returns nothing", async () => {

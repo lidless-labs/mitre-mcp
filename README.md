@@ -115,12 +115,12 @@ mitre-mcp registers **42 tools**, **3 resources**, and **4 prompts**. The 22 cor
 | `mitre_get_analytic` | Get analytic details by AN ID, including log sources and mutable elements |
 | `mitre_list_tactics` | List all tactics in kill-chain order |
 | `mitre_get_tactic` | Get tactic details with all associated techniques |
-| `mitre_get_group` | Get group details including techniques and software used |
+| `mitre_get_group` | Get group details including techniques, software used, and replacement details for revoked groups |
 | `mitre_search_groups` | Search groups by keyword or technique usage |
 | `mitre_list_groups` | List all known threat groups |
-| `mitre_get_software` | Get software details with techniques and associated groups |
+| `mitre_get_software` | Get software details with techniques, associated groups, and replacement details for revoked software |
 | `mitre_search_software` | Search software by name, technique, or type (malware/tool) |
-| `mitre_get_mitigation` | Get mitigation details with addressed techniques |
+| `mitre_get_mitigation` | Get mitigation details with addressed techniques and replacement details when available |
 | `mitre_mitigations_for_technique` | Get all mitigations for a specific technique |
 | `mitre_search_mitigations` | Search mitigations by keyword |
 | `mitre_get_datasource` | Get data source details with detectable techniques |

@@ -38,7 +38,7 @@ export function registerMitigationTools(
             description: t.description,
           }));
 
-        const revokedBy = mitigation.revoked ? store.getReplacement(mitigation.stixId) : undefined;
+        // ATT&CK rarely links revoked mitigations, but include a replacement when present.
 
         return {
           content: [
@@ -49,7 +49,8 @@ export function registerMitigationTools(
                   id: mitigation.id,
                   name: mitigation.name,
                   description: mitigation.description,
-                  ...(revokedBy ? { revokedBy, note: `${mitigation.id} was revoked, see ${revokedBy.id}` } : {}),
+                  revoked: mitigation.revoked,
+                  ...store.getRevocationInfo(mitigation),
                   techniques,
                   references: mitigation.references,
                 },

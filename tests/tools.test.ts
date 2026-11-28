@@ -688,6 +688,63 @@ describe("AttackDataStore - Stats", () => {
   });
 });
 
+describe("revoked object replacements", () => {
+  it("returns the replacement for a revoked technique", async () => {
+    const config: MitreConfig = { dataDir: "/unused", matrices: ["enterprise"], updateInterval: 86400, soc: {} };
+    const store = new AttackDataStore(config);
+    const bundle: StixBundle = { type: "bundle", id: "bundle--revoked", objects: [
+      { id: "attack-pattern--old", type: "attack-pattern", created: "2020-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Old Technique", revoked: true, external_references: [{ source_name: "mitre-attack", external_id: "T1143" }] },
+      { id: "attack-pattern--middle", type: "attack-pattern", created: "2021-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Intermediate Technique", revoked: true, external_references: [{ source_name: "mitre-attack", external_id: "T1564.002" }] },
+      { id: "attack-pattern--new", type: "attack-pattern", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Replacement Technique", external_references: [{ source_name: "mitre-attack", external_id: "T1564.003" }] },
+      { id: "attack-pattern--revoked-no-link", type: "attack-pattern", created: "2020-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Revoked Without Replacement", revoked: true, external_references: [{ source_name: "mitre-attack", external_id: "T1144" }] },
+      { id: "relationship--old-middle", type: "relationship", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", relationship_type: "revoked-by", source_ref: "attack-pattern--old", target_ref: "attack-pattern--middle" },
+      { id: "relationship--middle-new", type: "relationship", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", relationship_type: "revoked-by", source_ref: "attack-pattern--middle", target_ref: "attack-pattern--new" },
+      { id: "intrusion-set--old", type: "intrusion-set", created: "2020-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Old Group", revoked: true, external_references: [{ source_name: "mitre-attack", external_id: "G0991" }] },
+      { id: "intrusion-set--new", type: "intrusion-set", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Replacement Group", external_references: [{ source_name: "mitre-attack", external_id: "G0992" }] },
+      { id: "relationship--group-replacement", type: "relationship", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", relationship_type: "revoked-by", source_ref: "intrusion-set--old", target_ref: "intrusion-set--new" },
+      { id: "malware--old", type: "malware", created: "2020-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Old Software", revoked: true, external_references: [{ source_name: "mitre-attack", external_id: "S0991" }] },
+      { id: "malware--new", type: "malware", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Replacement Software", external_references: [{ source_name: "mitre-attack", external_id: "S0992" }] },
+      { id: "relationship--software-replacement", type: "relationship", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", relationship_type: "revoked-by", source_ref: "malware--old", target_ref: "malware--new" },
+    ] };
+    store.loadFromBundles(new Map([["enterprise", bundle]]));
+    const server = createMcpServer(config, store);
+    const client = new Client({ name: "revoked-technique-test", version: "1" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    try {
+      const response = await client.callTool({ name: "mitre_get_technique", arguments: { techniqueId: "T1143" } });
+      const result = JSON.parse((response.content as { text: string }[])[0].text);
+      expect(result.revokedBy).toEqual({ id: "T1564.003", name: "Replacement Technique" });
+      expect(result.note).toBe("T1143 was revoked, see T1564.003");
+      expect(store.getReplacement("attack-pattern--old")).toEqual({ id: "T1564.003", name: "Replacement Technique" });
+
+      const noReplacementResponse = await client.callTool({ name: "mitre_get_technique", arguments: { techniqueId: "T1144" } });
+      const noReplacement = JSON.parse((noReplacementResponse.content as { text: string }[])[0].text);
+      expect(noReplacement.revoked).toBe(true);
+      expect(noReplacement).not.toHaveProperty("revokedBy");
+      expect(noReplacement).not.toHaveProperty("note");
+
+      const activeResponse = await client.callTool({ name: "mitre_get_technique", arguments: { techniqueId: "T1564.003" } });
+      const active = JSON.parse((activeResponse.content as { text: string }[])[0].text);
+      expect(active.revoked).toBe(false);
+      expect(active).not.toHaveProperty("revokedBy");
+
+      const groupResponse = await client.callTool({ name: "mitre_get_group", arguments: { groupId: "G0991" } });
+      const group = JSON.parse((groupResponse.content as { text: string }[])[0].text);
+      expect(group).toMatchObject({ revoked: true, revokedBy: { id: "G0992", name: "Replacement Group" } });
+
+      const softwareResponse = await client.callTool({ name: "mitre_get_software", arguments: { softwareId: "S0991" } });
+      const software = JSON.parse((softwareResponse.content as { text: string }[])[0].text);
+      expect(software).toMatchObject({ revoked: true, revokedBy: { id: "S0992", name: "Replacement Software" } });
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
+});
+
 describe("v18 detection tools", () => {
   const makeComponent = (stixId: string, name: string, dataSourceId = "") => ({
     id: stixId, stixId, attackId: "", name, description: "", dataSourceId,
@@ -884,43 +941,6 @@ describe("v18 detection tools", () => {
     }
   });
 
-  it("returns the replacement for a revoked technique", async () => {
-    const config: MitreConfig = { dataDir: "/unused", matrices: ["enterprise"], updateInterval: 86400, soc: {} };
-    const store = new AttackDataStore(config);
-    const bundle: StixBundle = { type: "bundle", id: "bundle--revoked", objects: [
-      { id: "attack-pattern--old", type: "attack-pattern", created: "2020-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Old Technique", revoked: true, external_references: [{ source_name: "mitre-attack", external_id: "T1143" }] },
-      { id: "attack-pattern--new", type: "attack-pattern", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Replacement Technique", external_references: [{ source_name: "mitre-attack", external_id: "T1564.003" }] },
-      { id: "attack-pattern--revoked-no-link", type: "attack-pattern", created: "2020-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Revoked Without Replacement", revoked: true, external_references: [{ source_name: "mitre-attack", external_id: "T1144" }] },
-      { id: "relationship--replacement", type: "relationship", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", relationship_type: "revoked-by", source_ref: "attack-pattern--old", target_ref: "attack-pattern--new" },
-    ] };
-    store.loadFromBundles(new Map([["enterprise", bundle]]));
-    const server = createMcpServer(config, store);
-    const client = new Client({ name: "revoked-technique-test", version: "1" });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
-    try {
-      const response = await client.callTool({ name: "mitre_get_technique", arguments: { techniqueId: "T1143" } });
-      const result = JSON.parse((response.content as { text: string }[])[0].text);
-      expect(result.revokedBy).toEqual({ id: "T1564.003", name: "Replacement Technique" });
-      expect(result.note).toBe("T1143 was revoked, see T1564.003");
-      expect((store as unknown as { getReplacement: (id: string) => unknown }).getReplacement("attack-pattern--old")).toEqual({ id: "T1564.003", name: "Replacement Technique" });
-
-      const noReplacementResponse = await client.callTool({ name: "mitre_get_technique", arguments: { techniqueId: "T1144" } });
-      const noReplacement = JSON.parse((noReplacementResponse.content as { text: string }[])[0].text);
-      expect(noReplacement.revoked).toBe(true);
-      expect(noReplacement).not.toHaveProperty("revokedBy");
-      expect(noReplacement).not.toHaveProperty("note");
-
-      const activeResponse = await client.callTool({ name: "mitre_get_technique", arguments: { techniqueId: "T1564.003" } });
-      const active = JSON.parse((activeResponse.content as { text: string }[])[0].text);
-      expect(active.revoked).toBe(false);
-      expect(active).not.toHaveProperty("revokedBy");
-    } finally {
-      await client.close();
-      await server.close();
-    }
-  });
 
   it("uses legacy component relationships on a pre-v18-only bundle", async () => {
     const config: MitreConfig = { dataDir: "/unused", matrices: ["enterprise"], updateInterval: 86400, soc: {} };

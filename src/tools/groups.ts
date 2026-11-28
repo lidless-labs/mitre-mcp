@@ -63,8 +63,6 @@ export function registerGroupTools(
             name: s.software.name,
           }));
 
-        const revokedBy = group.revoked ? store.getReplacement(group.stixId) : undefined;
-
         return {
           content: [
             {
@@ -75,7 +73,8 @@ export function registerGroupTools(
                   name: group.name,
                   aliases: group.aliases,
                   description: group.description,
-                  ...(revokedBy ? { revokedBy, note: `${group.id} was revoked, see ${revokedBy.id}` } : {}),
+                  revoked: group.revoked,
+                  ...store.getRevocationInfo(group),
                   techniques,
                   software,
                   references: group.references,
