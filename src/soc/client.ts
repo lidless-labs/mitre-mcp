@@ -20,7 +20,7 @@ export interface SocResponse<T = unknown> {
 }
 
 const MAX_RESPONSE_BYTES = 1_048_576;
-const REQUEST_DEADLINE_MS = 30_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -40,10 +40,10 @@ function cancelBody(body: ReadableStream<Uint8Array> | null): void {
 // Cap bytes before buffering or parsing, including the Wazuh auth response.
 async function socFetch(
   url: string,
-  options: RequestInit & { rejectUnauthorized?: boolean } = {},
+  options: RequestInit & { rejectUnauthorized?: boolean; requestTimeoutMs?: number } = {},
 ): Promise<Response> {
-  const { rejectUnauthorized, ...fetchOpts } = options;
-  const signal = options.signal || AbortSignal.timeout(REQUEST_DEADLINE_MS);
+  const { rejectUnauthorized, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, ...fetchOpts } = options;
+  const signal = options.signal || AbortSignal.timeout(requestTimeoutMs);
   const agent = rejectUnauthorized === false ? new Agent({ connect: { rejectUnauthorized: false } }) : undefined;
   let response: Response | undefined;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
@@ -100,15 +100,17 @@ export class WazuhClient {
   private username: string;
   private password: string;
   private verifySsl: boolean;
+  private requestTimeoutMs: number;
   private token: string | null = null;
   private tokenExpiry = 0;
 
-  constructor(config: NonNullable<SocConfig["wazuh"]>) {
+  constructor(config: NonNullable<SocConfig["wazuh"]>, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
     this.operationScope = targetScope(config.url);
     this.baseUrl = config.url.replace(/\/$/, "");
     this.username = config.username;
     this.password = config.password;
     this.verifySsl = config.verifySsl;
+    this.requestTimeoutMs = requestTimeoutMs;
   }
 
   private async authenticate(signal: AbortSignal): Promise<string> {
@@ -149,7 +151,7 @@ export class WazuhClient {
     body?: unknown,
   ): Promise<SocResponse<T>> {
     try {
-      const signal = AbortSignal.timeout(REQUEST_DEADLINE_MS);
+      const signal = AbortSignal.timeout(this.requestTimeoutMs);
       const token = await this.authenticate(signal);
       const url = `${this.baseUrl}${path}`;
 
@@ -162,6 +164,7 @@ export class WazuhClient {
         },
         body: body ? JSON.stringify(body) : undefined,
         rejectUnauthorized: this.verifySsl,
+        requestTimeoutMs: this.requestTimeoutMs,
       });
 
       const { data, error: parseError } = await parseResponseBody<T>(response);
@@ -174,7 +177,7 @@ export class WazuhClient {
     } catch (error) {
       return {
         ok: false,
-        error: socRequestError(error),
+        error: socRequestError(error, "Wazuh request", this.requestTimeoutMs),
       };
     }
   }
@@ -185,11 +188,13 @@ export class TheHiveClient {
   readonly operationScope: string;
   private baseUrl: string;
   private apiKey: string;
+  private requestTimeoutMs: number;
 
-  constructor(config: NonNullable<SocConfig["thehive"]>) {
+  constructor(config: NonNullable<SocConfig["thehive"]>, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
     this.operationScope = targetScope(config.url);
     this.baseUrl = config.url.replace(/\/$/, "");
     this.apiKey = config.apiKey;
+    this.requestTimeoutMs = requestTimeoutMs;
   }
 
   async request<T = unknown>(
@@ -207,6 +212,7 @@ export class TheHiveClient {
           "Content-Type": "application/json",
         },
         body: body ? JSON.stringify(body) : undefined,
+        requestTimeoutMs: this.requestTimeoutMs,
       });
 
       const { data, error: parseError } = await parseResponseBody<T>(response);
@@ -219,7 +225,7 @@ export class TheHiveClient {
     } catch (error) {
       return {
         ok: false,
-        error: socRequestError(error),
+        error: socRequestError(error, "TheHive request", this.requestTimeoutMs),
       };
     }
   }
@@ -230,11 +236,13 @@ export class CortexClient {
   readonly operationScope: string;
   private baseUrl: string;
   private apiKey: string;
+  private requestTimeoutMs: number;
 
-  constructor(config: NonNullable<SocConfig["cortex"]>) {
+  constructor(config: NonNullable<SocConfig["cortex"]>, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
     this.operationScope = targetScope(config.url);
     this.baseUrl = config.url.replace(/\/$/, "");
     this.apiKey = config.apiKey;
+    this.requestTimeoutMs = requestTimeoutMs;
   }
 
   async request<T = unknown>(
@@ -252,6 +260,7 @@ export class CortexClient {
           "Content-Type": "application/json",
         },
         body: body ? JSON.stringify(body) : undefined,
+        requestTimeoutMs: this.requestTimeoutMs,
       });
 
       const { data, error: parseError } = await parseResponseBody<T>(response);
@@ -264,7 +273,7 @@ export class CortexClient {
     } catch (error) {
       return {
         ok: false,
-        error: socRequestError(error),
+        error: socRequestError(error, "Cortex request", this.requestTimeoutMs),
       };
     }
   }
@@ -276,12 +285,14 @@ export class MispClient {
   private baseUrl: string;
   private apiKey: string;
   private verifySsl: boolean;
+  private requestTimeoutMs: number;
 
-  constructor(config: NonNullable<SocConfig["misp"]>) {
+  constructor(config: NonNullable<SocConfig["misp"]>, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
     this.operationScope = targetScope(config.url);
     this.baseUrl = config.url.replace(/\/$/, "");
     this.apiKey = config.apiKey;
     this.verifySsl = config.verifySsl;
+    this.requestTimeoutMs = requestTimeoutMs;
   }
 
   async request<T = unknown>(
@@ -301,6 +312,7 @@ export class MispClient {
         },
         body: body ? JSON.stringify(body) : undefined,
         rejectUnauthorized: this.verifySsl,
+        requestTimeoutMs: this.requestTimeoutMs,
       });
 
       const { data, error: parseError } = await parseResponseBody<T>(response);
@@ -313,7 +325,7 @@ export class MispClient {
     } catch (error) {
       return {
         ok: false,
-        error: socRequestError(error),
+        error: socRequestError(error, "MISP request", this.requestTimeoutMs),
       };
     }
   }

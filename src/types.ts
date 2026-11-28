@@ -351,5 +351,7 @@ export interface MitreConfig {
   dataDir: string;
   matrices: MatrixType[];
   updateInterval: number;
+  httpTimeoutMs?: number;
+  downloadTimeoutMs?: number;
   soc: SocConfig;
 }

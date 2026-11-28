@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AttackDataStore } from "../src/data/index.js";
 import { downloadAllMatrices } from "../src/data/loader.js";
+import { loadConfig } from "../src/config.js";
 import type { MitreConfig, StixBundle } from "../src/types.js";
 
 function bundle(id: string): StixBundle {
@@ -63,5 +64,30 @@ describe("shared dataset updates", () => {
     await expect(downloadAllMatrices(cfg.dataDir, ["enterprise", "mobile"])).rejects.toThrow(/503/);
     expect(readFileSync(join(cfg.dataDir, "enterprise-attack.json"), "utf8")).toBe(old);
     expect(readFileSync(join(cfg.dataDir, "metadata.json"), "utf8")).toBe("{}");
+  });
+
+  it("times out a stalled STIX download without changing cached files", async () => {
+    const cfg = config();
+    const oldBundle = JSON.stringify(bundle("T1001"));
+    const oldMetadata = JSON.stringify({ lastUpdated: "2026-01-01T00:00:00.000Z", matrices: ["enterprise"] });
+    writeFileSync(join(cfg.dataDir, "enterprise-attack.json"), oldBundle);
+    writeFileSync(join(cfg.dataDir, "metadata.json"), oldMetadata);
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+    })));
+
+    const started = Date.now();
+    await expect(downloadAllMatrices(cfg.dataDir, ["enterprise"], 40)).rejects.toThrow("STIX enterprise download timed out after 40 ms.");
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(readFileSync(join(cfg.dataDir, "enterprise-attack.json"), "utf8")).toBe(oldBundle);
+    expect(readFileSync(join(cfg.dataDir, "metadata.json"), "utf8")).toBe(oldMetadata);
+  });
+
+  it("falls back to default request and download timeouts for non-numeric env values", () => {
+    vi.stubEnv("MITRE_HTTP_TIMEOUT_MS", "slow");
+    vi.stubEnv("MITRE_DOWNLOAD_TIMEOUT_MS", "slow");
+    const loaded = loadConfig();
+    expect(loaded.httpTimeoutMs).toBe(30_000);
+    expect(loaded.downloadTimeoutMs).toBe(120_000);
   });
 });

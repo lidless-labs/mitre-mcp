@@ -4,6 +4,13 @@ import type { MatrixType, MitreConfig, SocConfig } from "./types.js";
 
 const VALID_MATRICES = new Set(["enterprise", "mobile", "ics"]);
 
+function timeoutFromEnv(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+}
+
 function loadSocConfig(): SocConfig {
   const soc: SocConfig = {};
 
@@ -64,6 +71,8 @@ export function loadConfig(): MitreConfig {
     dataDir,
     matrices,
     updateInterval: isNaN(updateInterval) ? 86400 : updateInterval,
+    httpTimeoutMs: timeoutFromEnv("MITRE_HTTP_TIMEOUT_MS", 30_000),
+    downloadTimeoutMs: timeoutFromEnv("MITRE_DOWNLOAD_TIMEOUT_MS", 120_000),
     soc: loadSocConfig(),
   };
 }

@@ -83,7 +83,7 @@ export class AttackDataStore {
 
     if (!bundles) {
       try {
-        bundles = await downloadAllMatrices(dataDir, matrices);
+        bundles = await downloadAllMatrices(dataDir, matrices, this.config.downloadTimeoutMs);
       } catch (error) {
         bundles = loadCachedBundles(dataDir, matrices);
         if (!bundles) {
@@ -100,7 +100,7 @@ export class AttackDataStore {
   // Every session uses this same promise and continues reading the old snapshot
   // while downloads are pending. A failed update is retryable on the next call.
   refresh(): Promise<void> {
-    this.refreshPromise ??= downloadAllMatrices(this.config.dataDir, this.config.matrices)
+    this.refreshPromise ??= downloadAllMatrices(this.config.dataDir, this.config.matrices, this.config.downloadTimeoutMs)
       .then((bundles) => { this.loadFromBundles(bundles); })
       .finally(() => { this.refreshPromise = undefined; });
     return this.refreshPromise;
