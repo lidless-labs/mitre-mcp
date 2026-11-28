@@ -4,7 +4,15 @@ import { z } from "zod";
 import type { AttackDataStore } from "../data/index.js";
 import type { AttackDataComponent, AttackDataSource } from "../types.js";
 
-function resolveAvailableComponentIds(
+function matchesName(input: string, name: string): boolean {
+  const normalizedInput = input.trim().toLowerCase();
+  const normalizedName = name.trim().toLowerCase();
+  return normalizedInput.length > 0 && (
+    normalizedName === normalizedInput || normalizedName.startsWith(`${normalizedInput} `)
+  );
+}
+
+export function resolveAvailableComponentIds(
   availableDataSources: string[],
   components: AttackDataComponent[],
   dataSources: AttackDataSource[],
@@ -22,11 +30,14 @@ function resolveAvailableComponentIds(
     for (const component of components) {
       const isId = [component.attackId, component.id, component.stixId]
         .some((id) => id.toLowerCase() === value.toLowerCase());
-      const matchesComponent = componentName.length > 0 && component.name.toLowerCase().startsWith(componentName);
+      const matchesComponent = matchesName(componentName, component.name);
       const dataSource = byStixId.get(component.dataSourceId);
-      const matchesDataSource = separator < 0 && !!dataSource && dataSource.name.toLowerCase().startsWith(componentName);
-      const matchesLegacyPair = separator >= 0 && matchesComponent && (
-        !dataSource || dataSource.name.toLowerCase() === sourcePrefix || dataSource.name.toLowerCase().startsWith(sourcePrefix)
+      const matchesDataSource = separator < 0 && !!dataSource && matchesName(componentName, dataSource.name);
+      const namedDataSource = dataSources.some((source) => source.name.toLowerCase() === sourcePrefix);
+      const matchesLegacyPair = separator >= 0 && sourcePrefix.length > 0 && (
+        dataSource
+          ? dataSource.name.toLowerCase() === sourcePrefix && matchesComponent
+          : namedDataSource && component.name.toLowerCase() === componentName
       );
 
       if (isId || (separator < 0 && matchesComponent) || matchesDataSource || matchesLegacyPair) {
@@ -131,7 +142,7 @@ export function registerDataSourceTools(
 
   server.tool(
     "mitre_detection_coverage",
-    "Analyze detection coverage. Available sources match data-component names or prefixes (for example, Process matches Process Creation and Process Access), ATT&CK data-component IDs (DCxxxx), or legacy DataSource: Component values.",
+    "Analyze detection coverage. Available sources match data-component names exactly or by case-insensitive word-boundary prefix (for example, Process matches Process Creation and Process Access), ATT&CK data-component IDs (DCxxxx), or legacy DataSource: Component values.",
     {
       availableDataSources: z
         .array(z.string())
@@ -144,13 +155,20 @@ export function registerDataSourceTools(
         const allTechniques = store.getAllTechniques();
         const allTactics = store.getAllTactics();
         const allDataSources = store.getAllDataSources();
-        const availableNames = new Set(
-          availableDataSources.map((n) => n.toLowerCase()),
-        );
+        const matrices = store.getDataMatrices();
+        const componentsByMatrix = new Map(matrices.map((matrix) => [
+          matrix,
+          resolveAvailableComponentIds(availableDataSources, store.getDataComponents(matrix), allDataSources),
+        ]));
+        const matchedInputs = new Set<string>();
+        for (const input of availableDataSources) {
+          if (matrices.some((matrix) => resolveAvailableComponentIds([input], store.getDataComponents(matrix), allDataSources).size > 0)) {
+            matchedInputs.add(input.trim().toLowerCase());
+          }
+        }
         const detectableTechStixIds = new Set<string>();
-        for (const matrix of store.getDataMatrices()) {
-          const components = store.getDataComponents(matrix);
-          const availableComponentIds = resolveAvailableComponentIds(availableDataSources, components, allDataSources);
+        for (const matrix of matrices) {
+          const availableComponentIds = componentsByMatrix.get(matrix)!;
           const relationships = store.getRelationships(matrix);
 
           if (store.hasDetectionStrategiesForMatrix(matrix)) {
@@ -213,12 +231,11 @@ export function registerDataSourceTools(
           }));
 
         // Recommendations
-        const missingDsNames = allDataSources
-          .filter((ds) => !availableNames.has(ds.name.toLowerCase()))
-          .map((ds) => ds.name);
-
-        const recommendations = missingDsNames.slice(0, 5).map(
-          (name) => `Consider collecting "${name}" to improve coverage`,
+        const unmatchedInputs = availableDataSources.filter(
+          (name) => !matchedInputs.has(name.trim().toLowerCase()),
+        );
+        const recommendations = unmatchedInputs.slice(0, 5).map(
+          (name) => `No ATT&CK data component matches "${name}"`,
         );
 
         const result = {

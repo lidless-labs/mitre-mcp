@@ -121,14 +121,14 @@ mitre-mcp registers **39 tools**, **3 resources**, and **4 prompts**. The 19 cor
 | `mitre_mitigations_for_technique` | Get all mitigations for a specific technique |
 | `mitre_search_mitigations` | Search mitigations by keyword |
 | `mitre_get_datasource` | Get data source details with detectable techniques |
-| `mitre_detection_coverage` | Analyze coverage from data-component names or prefixes, DC IDs, or legacy `DataSource: Component` values |
+| `mitre_detection_coverage` | Analyze coverage from component names or word-boundary prefixes, DC IDs, or legacy `DataSource: Component` values |
 | `mitre_map_alert_to_technique` | Map security alerts to likely ATT&CK techniques |
 | `mitre_technique_overlap` | Find technique overlap between groups for attribution |
 | `mitre_attack_path` | Generate possible attack paths through the kill chain |
 | `mitre_update_data` | Force update of the local ATT&CK data cache |
 | `mitre_data_version` | Get current data version and object counts |
 
-`mitre_detection_coverage` matches each supplied value to data-component names or case-insensitive prefixes. For example, `Process` matches `Process Creation` and `Process Access`. It also accepts ATT&CK data-component IDs such as `DC0001` and legacy values in `DataSource: Component` form.
+`mitre_detection_coverage` matches each supplied value to data-component names exactly or by case-insensitive word-boundary prefixes. For example, `Process` matches `Process Creation` and `Process Access`, while `Log` does not match `Logon Session Creation`. It also accepts ATT&CK data-component IDs such as `DC0001` and legacy values in `DataSource: Component` form.
 
 ### Campaign tools (4)
 

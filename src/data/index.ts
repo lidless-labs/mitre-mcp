@@ -224,17 +224,24 @@ export class AttackDataStore {
     const componentsById = new Map(components.map((component) => [component.stixId, component]));
     const analyticsById = new Map(analytics.map((analytic) => [analytic.stixId, analytic]));
     for (const strategy of strategies) {
+      if (strategy.deprecated || strategy.revoked) continue;
+      const activeAnalytics = strategy.analyticIds
+        .map((analyticId) => analyticsById.get(analyticId))
+        .filter((analytic): analytic is AttackAnalytic => !!analytic && !analytic.deprecated && !analytic.revoked);
+      if (activeAnalytics.length === 0) continue;
+      const attachedStrategy = {
+        ...strategy,
+        analyticIds: activeAnalytics.map((analytic) => analytic.stixId),
+      };
       const detected = relationships
         .filter((relationship) => relationship.relationshipType === "detects" && relationship.sourceRef === strategy.stixId)
         .map((relationship) => this.techniquesByStixId.get(relationship.targetRef))
         .filter((technique): technique is AttackTechnique => !!technique);
       for (const technique of detected) {
-        if (!technique.detectionStrategies.some((item) => item.stixId === strategy.stixId)) {
-          technique.detectionStrategies.push(strategy);
+        if (!technique.detectionStrategies.some((item) => item.stixId === attachedStrategy.stixId)) {
+          technique.detectionStrategies.push(attachedStrategy);
         }
-        for (const analyticRef of strategy.analyticIds) {
-            const analytic = analyticsById.get(analyticRef);
-          if (!analytic) continue;
+        for (const analytic of activeAnalytics) {
           for (const logSource of analytic.logSourceReferences) {
             const component = logSource.x_mitre_data_component_ref
               ? componentsById.get(logSource.x_mitre_data_component_ref)
