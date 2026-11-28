@@ -102,14 +102,17 @@ Other clients (OpenClaw, Hermes, Codex CLI) are covered under [Other MCP clients
 
 ## Tools
 
-mitre-mcp registers **39 tools**, **3 resources**, and **4 prompts**. The 19 core ATT&CK tools work with no configuration. The 18 SOC tools require the matching integration to be configured (the 2 cross-stack tools degrade gracefully to whatever is connected).
+mitre-mcp registers **42 tools**, **3 resources**, and **4 prompts**. The 22 core ATT&CK tools work with no configuration. The 18 SOC tools require the matching integration to be configured (the 2 cross-stack tools degrade gracefully to whatever is connected).
 
-### Core ATT&CK tools (19)
+### Core ATT&CK tools (22)
 
 | Tool | Description |
 |------|-------------|
 | `mitre_get_technique` | Get full details of a technique by ID (T1059, T1059.001) |
 | `mitre_search_techniques` | Search techniques by keyword, tactic, platform, data source |
+| `mitre_get_detection_strategy` | Get strategy details by DET ID, including techniques and analytics |
+| `mitre_search_detection_strategies` | Search strategies by keyword, technique, platform, or data component |
+| `mitre_get_analytic` | Get analytic details by AN ID, including log sources and mutable elements |
 | `mitre_list_tactics` | List all tactics in kill-chain order |
 | `mitre_get_tactic` | Get tactic details with all associated techniques |
 | `mitre_get_group` | Get group details including techniques and software used |

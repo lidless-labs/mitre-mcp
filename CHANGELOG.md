@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Added read-only lookup and search tools for ATT&CK detection strategies and analytics.
+
 ### Docs
 - Rewrote the README to lead with what mitre-mcp is, why it exists, and how it
   differs, with a copy-paste `npx -y mitre-mcp` MCP client config and the full

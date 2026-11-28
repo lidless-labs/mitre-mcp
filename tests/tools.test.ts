@@ -651,12 +651,12 @@ describe("v18 detection tools", () => {
         { id: "x-mitre-analytic--process", type: "x-mitre-analytic", name: "Process analytic", description: "Distinctive v18 beacon sequence.", external_references: [{ source_name: "mitre-attack", external_id: "AN0001" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: ["x-mitre-data-component--proc-creation", "x-mitre-data-component--proc-access"].map((ref) => ({ x_mitre_data_component_ref: ref, name: "WinEventLog:Sysmon", channel: "Security" })), x_mitre_mutable_elements: [{ field: "process name", description: "May vary." }] },
         { id: "x-mitre-analytic--network", type: "x-mitre-analytic", name: "Network analytic", description: "Distinctive network beacon sequence.", external_references: [{ source_name: "mitre-attack", external_id: "AN0002" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--network-flow", name: "WinEventLog:Sysmon", channel: "Security" }] },
         { id: "x-mitre-analytic--file", type: "x-mitre-analytic", name: "File analytic", description: "Distinctive file beacon sequence.", external_references: [{ source_name: "mitre-attack", external_id: "AN0003" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--file-access", name: "WinEventLog:Sysmon", channel: "Security" }] },
-        { id: "x-mitre-analytic--deprecated", type: "x-mitre-analytic", name: "Deprecated analytic", description: "retired-marker-signal", x_mitre_deprecated: true, x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--filename", name: "RetiredLog", channel: "Security" }] },
-        { id: "x-mitre-analytic--revoked", type: "x-mitre-analytic", name: "Revoked analytic", description: "revoked-marker-signal", revoked: true, x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--fileless", name: "RevokedLog", channel: "Security" }] },
+        { id: "x-mitre-analytic--deprecated", type: "x-mitre-analytic", name: "Deprecated analytic", description: "retired-marker-signal", external_references: [{ source_name: "mitre-attack", external_id: "AN0004" }], x_mitre_deprecated: true, x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--filename", name: "RetiredLog", channel: "Security" }] },
+        { id: "x-mitre-analytic--revoked", type: "x-mitre-analytic", name: "Revoked analytic", description: "revoked-marker-signal", external_references: [{ source_name: "mitre-attack", external_id: "AN0005" }], revoked: true, x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--fileless", name: "RevokedLog", channel: "Security" }] },
         { id: "x-mitre-detection-strategy--network", type: "x-mitre-detection-strategy", name: "Network strategy", description: "Network strategy details.", external_references: [{ source_name: "mitre-attack", external_id: "DET0002" }], x_mitre_analytic_refs: ["x-mitre-analytic--network"] },
         { id: "x-mitre-detection-strategy--file", type: "x-mitre-detection-strategy", name: "File strategy", description: "File strategy details.", external_references: [{ source_name: "mitre-attack", external_id: "DET0003" }], x_mitre_analytic_refs: ["x-mitre-analytic--file"] },
-        { id: "x-mitre-detection-strategy--deprecated", type: "x-mitre-detection-strategy", name: "Deprecated strategy", description: "deprecated strategy marker", x_mitre_deprecated: true, x_mitre_analytic_refs: ["x-mitre-analytic--process"] },
-        { id: "x-mitre-detection-strategy--revoked", type: "x-mitre-detection-strategy", name: "Revoked strategy", description: "revoked strategy marker", revoked: true, x_mitre_analytic_refs: ["x-mitre-analytic--network"] },
+        { id: "x-mitre-detection-strategy--deprecated", type: "x-mitre-detection-strategy", name: "Deprecated strategy", description: "deprecated strategy marker", external_references: [{ source_name: "mitre-attack", external_id: "DET0004" }], x_mitre_deprecated: true, x_mitre_analytic_refs: ["x-mitre-analytic--process"] },
+        { id: "x-mitre-detection-strategy--revoked", type: "x-mitre-detection-strategy", name: "Revoked strategy", description: "revoked strategy marker", external_references: [{ source_name: "mitre-attack", external_id: "DET0005" }], revoked: true, x_mitre_analytic_refs: ["x-mitre-analytic--network"] },
         { id: "x-mitre-detection-strategy--no-active-analytics", type: "x-mitre-detection-strategy", name: "Retired analytics strategy", description: "retired strategy marker", x_mitre_analytic_refs: ["x-mitre-analytic--deprecated", "x-mitre-analytic--revoked"] },
         { id: "relationship--process-detects", type: "relationship", relationship_type: "detects", source_ref: "x-mitre-detection-strategy--process", target_ref: "attack-pattern--t1059" },
         { id: "relationship--network-detects", type: "relationship", relationship_type: "detects", source_ref: "x-mitre-detection-strategy--network", target_ref: "attack-pattern--t1566" },
@@ -703,6 +703,35 @@ describe("v18 detection tools", () => {
       const deprecatedTechnique = await client.callTool({ name: "mitre_get_technique", arguments: { techniqueId: "T1059.001" } });
       expect(JSON.parse((deprecatedTechnique.content as { text: string }[])[0].text).detectionStrategies).toEqual([]);
       expect(store.getDetectionTextForTechnique("T1059")).not.toMatch(/retired-marker-signal|revoked-marker-signal/);
+      const strategy = await client.callTool({ name: "mitre_get_detection_strategy", arguments: { id: "DET0001" } });
+      const strategyResult = JSON.parse((strategy.content as { text: string }[])[0].text);
+      expect(strategyResult.techniques).toContainEqual({ id: "T1059", name: "Command and Scripting Interpreter", deprecated: false, revoked: false });
+      expect(strategyResult.analytics[0]).toMatchObject({ id: "AN0001", name: "Process analytic" });
+      expect(strategyResult.revoked).toBe(false);
+      const unknownStrategy = await client.callTool({ name: "mitre_get_detection_strategy", arguments: { id: "DET9999" } });
+      expect(unknownStrategy.isError).toBe(true);
+      expect((unknownStrategy.content as { text: string }[])[0].text).toContain("DET9999");
+      const analytic = await client.callTool({ name: "mitre_get_analytic", arguments: { id: "AN0001" } });
+      const analyticResult = JSON.parse((analytic.content as { text: string }[])[0].text);
+      expect(analyticResult.logSources[0]).toMatchObject({ dataComponent: "Process Creation", logSourceName: "WinEventLog:Sysmon", channel: "Security" });
+      expect(analyticResult.mutableElements).toEqual([{ field: "process name", description: "May vary." }]);
+      const unknownAnalytic = await client.callTool({ name: "mitre_get_analytic", arguments: { id: "AN9999" } });
+      expect(unknownAnalytic.isError).toBe(true);
+      expect((unknownAnalytic.content as { text: string }[])[0].text).toContain("AN9999");
+      const allStrategies = await client.callTool({ name: "mitre_search_detection_strategies", arguments: {} });
+      expect(JSON.parse((allStrategies.content as { text: string }[])[0].text).strategies.length).toBeLessThanOrEqual(50);
+      for (const args of [{ query: "Network strategy" }, { technique: "T1566" }, { platform: "Windows" }, { dataComponent: "Network Traffic" }]) {
+        const filtered = await client.callTool({ name: "mitre_search_detection_strategies", arguments: args });
+        expect(JSON.parse((filtered.content as { text: string }[])[0].text).strategies.length, JSON.stringify(args)).toBeGreaterThan(0);
+      }
+      const retiredStrategy = await client.callTool({ name: "mitre_get_detection_strategy", arguments: { id: "DET0004" } });
+      expect(JSON.parse((retiredStrategy.content as { text: string }[])[0].text).deprecated).toBe(true);
+      const retiredAnalytic = await client.callTool({ name: "mitre_get_analytic", arguments: { id: "AN0004" } });
+      expect(JSON.parse((retiredAnalytic.content as { text: string }[])[0].text).deprecated).toBe(true);
+      const revokedStrategy = await client.callTool({ name: "mitre_get_detection_strategy", arguments: { id: "DET0005" } });
+      expect(JSON.parse((revokedStrategy.content as { text: string }[])[0].text).revoked).toBe(true);
+      const revokedAnalytic = await client.callTool({ name: "mitre_get_analytic", arguments: { id: "AN0005" } });
+      expect(JSON.parse((revokedAnalytic.content as { text: string }[])[0].text).revoked).toBe(true);
       const mapped = await client.callTool({ name: "mitre_map_alert_to_technique", arguments: { alertType: "distinctive v18 beacon sequence" } });
       const mappedResult = JSON.parse((mapped.content as { text: string }[])[0].text);
       expect(mappedResult.matches.some((match: { id: string }) => match.id === "T1059")).toBe(true);
