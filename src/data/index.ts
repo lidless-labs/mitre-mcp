@@ -2,6 +2,8 @@ import type {
   AttackCampaign,
   AttackDataComponent,
   AttackDataSource,
+  AttackDetectionStrategy,
+  AttackAnalytic,
   AttackGroup,
   AttackMitigation,
   AttackRelationship,
@@ -24,6 +26,8 @@ import {
   parseCampaigns,
   parseDataComponents,
   parseDataSources,
+  parseDetectionStrategies,
+  parseAnalytics,
   parseGroups,
   parseMitigations,
   parseRelationships,
@@ -52,6 +56,12 @@ export class AttackDataStore {
   private campaignsByStixId: Map<string, AttackCampaign> = new Map();
   private campaignsByName: Map<string, AttackCampaign> = new Map();
   private dataComponents: AttackDataComponent[] = [];
+  private detectionStrategies: Map<string, AttackDetectionStrategy> = new Map();
+  private analytics: Map<string, AttackAnalytic> = new Map();
+  private detectionStrategiesByMatrix: Map<MatrixType, AttackDetectionStrategy[]> = new Map();
+  private analyticsByMatrix: Map<MatrixType, AttackAnalytic[]> = new Map();
+  private dataComponentsByMatrix: Map<MatrixType, AttackDataComponent[]> = new Map();
+  private relationshipsByMatrix: Map<MatrixType, AttackRelationship[]> = new Map();
   private relationships: AttackRelationship[] = [];
 
   private config: MitreConfig;
@@ -98,7 +108,7 @@ export class AttackDataStore {
 
   loadFromBundles(bundles: Map<MatrixType, StixBundle>): void {
     const next = new AttackDataStore(this.config);
-    for (const [, bundle] of bundles) next.indexBundle(bundle);
+    for (const [matrix, bundle] of bundles) next.indexBundle(bundle, matrix);
     // Parsing completes before replacement. This synchronous section cannot
     // interleave with another request on the Node event loop.
     this.techniques = next.techniques;
@@ -120,11 +130,17 @@ export class AttackDataStore {
     this.campaignsByStixId = next.campaignsByStixId;
     this.campaignsByName = next.campaignsByName;
     this.dataComponents = next.dataComponents;
+    this.detectionStrategies = next.detectionStrategies;
+    this.analytics = next.analytics;
+    this.detectionStrategiesByMatrix = next.detectionStrategiesByMatrix;
+    this.analyticsByMatrix = next.analyticsByMatrix;
+    this.dataComponentsByMatrix = next.dataComponentsByMatrix;
+    this.relationshipsByMatrix = next.relationshipsByMatrix;
     this.relationships = next.relationships;
     this.loaded = true;
   }
 
-  private indexBundle(bundle: StixBundle): void {
+  private indexBundle(bundle: StixBundle, matrix: MatrixType): void {
     const techniques = parseTechniques(bundle);
     for (const t of techniques) {
       this.techniques.set(t.id, t);
@@ -180,8 +196,64 @@ export class AttackDataStore {
       }
     }
 
-    this.dataComponents.push(...parseDataComponents(bundle));
-    this.relationships.push(...parseRelationships(bundle));
+    const components = parseDataComponents(bundle);
+    const relationships = parseRelationships(bundle);
+    const strategies = parseDetectionStrategies(bundle);
+    const analytics = parseAnalytics(bundle);
+    this.dataComponents.push(...components);
+    this.relationships.push(...relationships);
+    this.dataComponentsByMatrix.set(matrix, components);
+    this.relationshipsByMatrix.set(matrix, relationships);
+    this.detectionStrategiesByMatrix.set(matrix, strategies);
+    this.analyticsByMatrix.set(matrix, analytics);
+    for (const strategy of strategies) {
+      this.detectionStrategies.set(strategy.stixId, strategy);
+    }
+    for (const analytic of analytics) {
+      this.analytics.set(analytic.stixId, analytic);
+    }
+    this.attachDetectionData(strategies, analytics, components, relationships);
+  }
+
+  private attachDetectionData(
+    strategies: AttackDetectionStrategy[],
+    analytics: AttackAnalytic[],
+    components: AttackDataComponent[],
+    relationships: AttackRelationship[],
+  ): void {
+    const componentsById = new Map(components.map((component) => [component.stixId, component]));
+    const analyticsById = new Map(analytics.map((analytic) => [analytic.stixId, analytic]));
+    for (const strategy of strategies) {
+      if (strategy.deprecated || strategy.revoked) continue;
+      const activeAnalytics = strategy.analyticIds
+        .map((analyticId) => analyticsById.get(analyticId))
+        .filter((analytic): analytic is AttackAnalytic => !!analytic && !analytic.deprecated && !analytic.revoked);
+      if (activeAnalytics.length === 0) continue;
+      const attachedStrategy = {
+        ...strategy,
+        analyticIds: activeAnalytics.map((analytic) => analytic.stixId),
+      };
+      const detected = relationships
+        .filter((relationship) => relationship.relationshipType === "detects" && relationship.sourceRef === strategy.stixId)
+        .map((relationship) => this.techniquesByStixId.get(relationship.targetRef))
+        .filter((technique): technique is AttackTechnique => !!technique);
+      for (const technique of detected) {
+        if (!technique.detectionStrategies.some((item) => item.stixId === attachedStrategy.stixId)) {
+          technique.detectionStrategies.push(attachedStrategy);
+        }
+        for (const analytic of activeAnalytics) {
+          for (const logSource of analytic.logSourceReferences) {
+            const component = logSource.x_mitre_data_component_ref
+              ? componentsById.get(logSource.x_mitre_data_component_ref)
+              : undefined;
+            if (!component) continue;
+            const dataSource = this.dataSourcesByStixId.get(component.dataSourceId);
+            const value = dataSource ? `${dataSource.name}: ${component.name}` : component.name;
+            if (!technique.dataSources.includes(value)) technique.dataSources.push(value);
+          }
+        }
+      }
+    }
   }
 
   isLoaded(): boolean {
@@ -510,8 +582,42 @@ export class AttackDataStore {
     return Array.from(this.dataSources.values());
   }
 
-  getDataComponents(): AttackDataComponent[] {
-    return this.dataComponents;
+  getDataComponents(matrix?: MatrixType): AttackDataComponent[] {
+    return matrix ? this.dataComponentsByMatrix.get(matrix) || [] : this.dataComponents;
+  }
+
+  getAllDetectionStrategies(matrix?: MatrixType): AttackDetectionStrategy[] {
+    return matrix ? this.detectionStrategiesByMatrix.get(matrix) || [] : Array.from(this.detectionStrategies.values());
+  }
+
+  getAllAnalytics(matrix?: MatrixType): AttackAnalytic[] {
+    return matrix ? this.analyticsByMatrix.get(matrix) || [] : Array.from(this.analytics.values());
+  }
+
+  getDataMatrices(): MatrixType[] {
+    return Array.from(this.dataComponentsByMatrix.keys());
+  }
+
+  hasDetectionStrategiesForMatrix(matrix: MatrixType): boolean {
+    return (this.detectionStrategiesByMatrix.get(matrix)?.length || 0) > 0;
+  }
+
+  getDetectionStrategiesForTechnique(techniqueId: string): AttackDetectionStrategy[] {
+    return this.getTechnique(techniqueId)?.detectionStrategies || [];
+  }
+
+  getDetectionTextForTechnique(techniqueId: string): string {
+    const strategies = this.getDetectionStrategiesForTechnique(techniqueId);
+    const descriptions = strategies
+      .filter((strategy) => !strategy.deprecated && !strategy.revoked)
+      .flatMap((strategy) => [
+        strategy.description,
+        ...strategy.analyticIds.map((id) => {
+          const analytic = this.analytics.get(id);
+          return analytic && !analytic.deprecated && !analytic.revoked ? analytic.description : "";
+        }),
+      ]);
+    return descriptions.filter(Boolean).join(" ");
   }
 
   getComponentsForDataSource(dsStixId: string): AttackDataComponent[] {
@@ -628,8 +734,8 @@ export class AttackDataStore {
 
   // Relationship helpers
 
-  getRelationships(): AttackRelationship[] {
-    return this.relationships;
+  getRelationships(matrix?: MatrixType): AttackRelationship[] {
+    return matrix ? this.relationshipsByMatrix.get(matrix) || [] : this.relationships;
   }
 
   getRelationshipsForObject(

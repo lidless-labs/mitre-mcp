@@ -52,9 +52,11 @@ export function registerMappingTools(
               }
             }
 
-            // Score based on keyword matches in detection
+            // Score based on strategy and analytic descriptions (v18+),
+            // falling back to legacy technique detection text.
+            const detectionText = `${t.detection} ${store.getDetectionTextForTechnique(t.id)}`.toLowerCase();
             for (const kw of keywords) {
-              if (t.detection.toLowerCase().includes(kw)) {
+              if (detectionText.includes(kw)) {
                 score += 2;
                 reasons.push(`Detection guidance mentions "${kw}"`);
               }

@@ -2,6 +2,8 @@ import type {
   AttackCampaign,
   AttackDataComponent,
   AttackDataSource,
+  AttackDetectionStrategy,
+  AttackAnalytic,
   AttackGroup,
   AttackMitigation,
   AttackReference,
@@ -16,6 +18,8 @@ import type {
   StixCourseOfAction,
   StixDataComponent,
   StixDataSource,
+  StixDetectionStrategy,
+  StixAnalytic,
   StixExternalReference,
   StixIntrusionSet,
   StixMalware,
@@ -67,8 +71,39 @@ export function parseTechniques(bundle: StixBundle): AttackTechnique[] {
       deprecated: ap.x_mitre_deprecated === true,
       revoked: ap.revoked === true,
       references: parseReferences(ap.external_references),
+      detectionStrategies: [],
     };
   });
+}
+
+export function parseDetectionStrategies(bundle: StixBundle): AttackDetectionStrategy[] {
+  return bundle.objects
+    .filter((obj): obj is StixDetectionStrategy => obj.type === "x-mitre-detection-strategy" && !!obj.name)
+    .map((strategy) => ({
+      id: getExternalId(strategy.external_references),
+      stixId: strategy.id,
+      name: strategy.name || "",
+      description: strategy.description || "",
+      analyticIds: strategy.x_mitre_analytic_refs || [],
+      deprecated: strategy.x_mitre_deprecated === true,
+      revoked: strategy.revoked === true,
+    }));
+}
+
+export function parseAnalytics(bundle: StixBundle): AttackAnalytic[] {
+  return bundle.objects
+    .filter((obj): obj is StixAnalytic => obj.type === "x-mitre-analytic" && !!obj.name)
+    .map((analytic) => ({
+      id: getExternalId(analytic.external_references),
+      stixId: analytic.id,
+      name: analytic.name || "",
+      description: analytic.description || "",
+      platforms: analytic.x_mitre_platforms || [],
+      logSourceReferences: analytic.x_mitre_log_source_references || [],
+      mutableElements: analytic.x_mitre_mutable_elements || [],
+      deprecated: analytic.x_mitre_deprecated === true,
+      revoked: analytic.revoked === true,
+    }));
 }
 
 export function parseTactics(
@@ -196,6 +231,7 @@ export function parseDataComponents(
   return components.map((dc) => ({
     id: dc.id,
     stixId: dc.id,
+    attackId: getExternalId(dc.external_references),
     name: dc.name || "",
     description: dc.description || "",
     dataSourceId: dc.x_mitre_data_source_ref || "",

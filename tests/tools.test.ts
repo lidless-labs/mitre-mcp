@@ -1,4 +1,8 @@
 import { describe, it, expect, beforeAll } from "vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { createMcpServer } from "../src/index.js";
+import { resolveAvailableComponentIds } from "../src/tools/datasources.js";
 import { AttackDataStore } from "../src/data/index.js";
 import type { MatrixType, MitreConfig, StixBundle } from "../src/types.js";
 
@@ -581,5 +585,177 @@ describe("AttackDataStore - Stats", () => {
     expect(stats.mitigations).toBe(2);
     expect(stats.dataSources).toBe(1);
     expect(stats.relationships).toBeGreaterThan(0);
+  });
+});
+
+describe("v18 detection tools", () => {
+  const makeComponent = (stixId: string, name: string, dataSourceId = "") => ({
+    id: stixId, stixId, attackId: "", name, description: "", dataSourceId,
+  });
+
+  it("matches source names only on word boundaries and validates legacy pairs", () => {
+    const linked = makeComponent("component--process", "Process Creation", "datasource--process");
+    const unlinked = makeComponent("component--v18", "Process Creation");
+    const source = { id: "DS0001", stixId: "datasource--process", name: "Process", description: "", platforms: [], references: [] };
+    const components = [
+      makeComponent("component--file", "File Creation"),
+      makeComponent("component--filename", "Filename"),
+      makeComponent("component--fileless", "Fileless"),
+      makeComponent("component--logon", "Logon Session Creation"),
+      makeComponent("component--process-create", "Process Creation"),
+      makeComponent("component--process-access", "Process Access"),
+    ];
+    expect([...resolveAvailableComponentIds(["File"], components, [])]).toEqual(["component--file"]);
+    expect(resolveAvailableComponentIds(["Log"], [components[3]], [])).toEqual(new Set());
+    expect([...resolveAvailableComponentIds(["Process"], components.slice(4), [])]).toEqual([
+      "component--process-create", "component--process-access",
+    ]);
+    expect([...resolveAvailableComponentIds(["Process: Process Creation"], [linked], [source])]).toEqual([linked.stixId]);
+    expect(resolveAvailableComponentIds([": Process Creation"], [linked], [source])).toEqual(new Set());
+    expect(resolveAvailableComponentIds(["Unrelated: Process Creation"], [linked], [source])).toEqual(new Set());
+    expect([...resolveAvailableComponentIds(["Process: Process Creation"], [unlinked], [source])]).toEqual([unlinked.stixId]);
+    expect(resolveAvailableComponentIds(["Unrelated: Process Creation"], [unlinked], [source])).toEqual(new Set());
+    expect(resolveAvailableComponentIds(["Process: Process"], [unlinked], [source])).toEqual(new Set());
+  });
+
+  it("returns strategy coverage and technique detection details from local STIX fixtures", async () => {
+    const config: MitreConfig = { dataDir: "/unused", matrices: ["enterprise"], updateInterval: 86400, soc: {} };
+    const store = new AttackDataStore(config);
+    const v18Bundle: StixBundle = {
+      ...mockBundle,
+      id: "bundle--v18-tools-fixture",
+      objects: [
+        ...mockBundle.objects
+          .filter((object) => !(object.type === "relationship" && (object as any).relationship_type === "detects"))
+          .map((object) => {
+            const copy = { ...object } as Record<string, unknown>;
+            if (copy.type === "attack-pattern") {
+              delete copy.x_mitre_data_sources;
+              delete copy.x_mitre_detection;
+            }
+            if (copy.type === "x-mitre-data-component") {
+              delete copy.x_mitre_data_source_ref;
+              if (copy.id === "x-mitre-data-component--proc-creation") {
+                copy.external_references = [{ source_name: "mitre-attack", external_id: "DC0001" }];
+              }
+            }
+            if (copy.type === "x-mitre-data-source") copy.x_mitre_deprecated = true;
+            return copy;
+          }),
+        { id: "x-mitre-data-component--proc-access", type: "x-mitre-data-component", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Process Access" },
+        { id: "x-mitre-data-component--network-flow", type: "x-mitre-data-component", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Network Traffic Flow" },
+        { id: "x-mitre-data-component--file-access", type: "x-mitre-data-component", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "File Access" },
+        { id: "x-mitre-data-component--filename", type: "x-mitre-data-component", name: "Filename" },
+        { id: "x-mitre-data-component--fileless", type: "x-mitre-data-component", name: "Fileless" },
+        { id: "x-mitre-detection-strategy--process", type: "x-mitre-detection-strategy", name: "Process strategy", description: "Review process telemetry.", external_references: [{ source_name: "mitre-attack", external_id: "DET0001" }], x_mitre_analytic_refs: ["x-mitre-analytic--process", "x-mitre-analytic--deprecated", "x-mitre-analytic--revoked"] },
+        { id: "x-mitre-analytic--process", type: "x-mitre-analytic", name: "Process analytic", description: "Distinctive v18 beacon sequence.", external_references: [{ source_name: "mitre-attack", external_id: "AN0001" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: ["x-mitre-data-component--proc-creation", "x-mitre-data-component--proc-access"].map((ref) => ({ x_mitre_data_component_ref: ref, name: "WinEventLog:Sysmon", channel: "Security" })), x_mitre_mutable_elements: [{ field: "process name", description: "May vary." }] },
+        { id: "x-mitre-analytic--network", type: "x-mitre-analytic", name: "Network analytic", description: "Distinctive network beacon sequence.", external_references: [{ source_name: "mitre-attack", external_id: "AN0002" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--network-flow", name: "WinEventLog:Sysmon", channel: "Security" }] },
+        { id: "x-mitre-analytic--file", type: "x-mitre-analytic", name: "File analytic", description: "Distinctive file beacon sequence.", external_references: [{ source_name: "mitre-attack", external_id: "AN0003" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--file-access", name: "WinEventLog:Sysmon", channel: "Security" }] },
+        { id: "x-mitre-analytic--deprecated", type: "x-mitre-analytic", name: "Deprecated analytic", description: "retired-marker-signal", x_mitre_deprecated: true, x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--filename", name: "RetiredLog", channel: "Security" }] },
+        { id: "x-mitre-analytic--revoked", type: "x-mitre-analytic", name: "Revoked analytic", description: "revoked-marker-signal", revoked: true, x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--fileless", name: "RevokedLog", channel: "Security" }] },
+        { id: "x-mitre-detection-strategy--network", type: "x-mitre-detection-strategy", name: "Network strategy", description: "Network strategy details.", external_references: [{ source_name: "mitre-attack", external_id: "DET0002" }], x_mitre_analytic_refs: ["x-mitre-analytic--network"] },
+        { id: "x-mitre-detection-strategy--file", type: "x-mitre-detection-strategy", name: "File strategy", description: "File strategy details.", external_references: [{ source_name: "mitre-attack", external_id: "DET0003" }], x_mitre_analytic_refs: ["x-mitre-analytic--file"] },
+        { id: "x-mitre-detection-strategy--deprecated", type: "x-mitre-detection-strategy", name: "Deprecated strategy", description: "deprecated strategy marker", x_mitre_deprecated: true, x_mitre_analytic_refs: ["x-mitre-analytic--process"] },
+        { id: "x-mitre-detection-strategy--revoked", type: "x-mitre-detection-strategy", name: "Revoked strategy", description: "revoked strategy marker", revoked: true, x_mitre_analytic_refs: ["x-mitre-analytic--network"] },
+        { id: "x-mitre-detection-strategy--no-active-analytics", type: "x-mitre-detection-strategy", name: "Retired analytics strategy", description: "retired strategy marker", x_mitre_analytic_refs: ["x-mitre-analytic--deprecated", "x-mitre-analytic--revoked"] },
+        { id: "relationship--process-detects", type: "relationship", relationship_type: "detects", source_ref: "x-mitre-detection-strategy--process", target_ref: "attack-pattern--t1059" },
+        { id: "relationship--network-detects", type: "relationship", relationship_type: "detects", source_ref: "x-mitre-detection-strategy--network", target_ref: "attack-pattern--t1566" },
+        { id: "relationship--file-detects", type: "relationship", relationship_type: "detects", source_ref: "x-mitre-detection-strategy--file", target_ref: "attack-pattern--t1078" },
+        { id: "relationship--deprecated-detects", type: "relationship", relationship_type: "detects", source_ref: "x-mitre-detection-strategy--deprecated", target_ref: "attack-pattern--t1059001" },
+        { id: "relationship--revoked-detects", type: "relationship", relationship_type: "detects", source_ref: "x-mitre-detection-strategy--revoked", target_ref: "attack-pattern--t1059001" },
+        { id: "relationship--retired-analytics-detects", type: "relationship", relationship_type: "detects", source_ref: "x-mitre-detection-strategy--no-active-analytics", target_ref: "attack-pattern--t1059001" },
+      ] as any[],
+    };
+    store.loadFromBundles(new Map([["enterprise", v18Bundle]]));
+    const server = createMcpServer(config, store);
+    const client = new Client({ name: "v18-tools-test", version: "1" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    try {
+      const coverage = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["Process", "Network Traffic", "File"] } });
+      const coverageResult = JSON.parse((coverage.content as { text: string }[])[0].text);
+      expect(coverageResult.detectableTechniques).toBe(3);
+      expect(coverageResult.recommendations).toEqual([]);
+      const process = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["Process"] } });
+      expect(JSON.parse((process.content as { text: string }[])[0].text).detectableTechniques).toBe(1);
+      const network = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["Network Traffic"] } });
+      expect(JSON.parse((network.content as { text: string }[])[0].text).detectableTechniques).toBe(1);
+      const file = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["File"] } });
+      expect(JSON.parse((file.content as { text: string }[])[0].text).detectableTechniques).toBe(1);
+      const componentId = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["DC0001"] } });
+      expect(JSON.parse((componentId.content as { text: string }[])[0].text).detectableTechniques).toBe(1);
+      const legacyPair = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["Process: Process Creation"] } });
+      expect(JSON.parse((legacyPair.content as { text: string }[])[0].text).detectableTechniques).toBe(1);
+      for (const rejected of ["Filename", "Fileless"]) {
+        const result = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: [rejected] } });
+        expect(JSON.parse((result.content as { text: string }[])[0].text).detectableTechniques).toBe(0);
+      }
+      const missing = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["Process", "Unmatched source"] } });
+      const missingResult = JSON.parse((missing.content as { text: string }[])[0].text);
+      expect(missingResult.detectableTechniques).toBe(1);
+      expect(missingResult.recommendations).toEqual(['No ATT&CK data component matches "Unmatched source"']);
+      const technique = await client.callTool({ name: "mitre_get_technique", arguments: { techniqueId: "T1059" } });
+      const techniqueResult = JSON.parse((technique.content as { text: string }[])[0].text);
+      expect(techniqueResult.detectionStrategies).toEqual([{ id: "DET0001", name: "Process strategy", analyticIds: ["AN0001"] }]);
+      expect(techniqueResult.dataSources).toContain("Process Creation");
+      expect(techniqueResult.dataSources).not.toContain("WinEventLog:Sysmon: Process Creation");
+      const deprecatedTechnique = await client.callTool({ name: "mitre_get_technique", arguments: { techniqueId: "T1059.001" } });
+      expect(JSON.parse((deprecatedTechnique.content as { text: string }[])[0].text).detectionStrategies).toEqual([]);
+      expect(store.getDetectionTextForTechnique("T1059")).not.toMatch(/retired-marker-signal|revoked-marker-signal/);
+      const mapped = await client.callTool({ name: "mitre_map_alert_to_technique", arguments: { alertType: "distinctive v18 beacon sequence" } });
+      const mappedResult = JSON.parse((mapped.content as { text: string }[])[0].text);
+      expect(mappedResult.matches.some((match: { id: string }) => match.id === "T1059")).toBe(true);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
+  it("keeps legacy fallback scoped to matrices when mixed with v18 data", async () => {
+    const config: MitreConfig = { dataDir: "/unused", matrices: ["enterprise", "mobile"], updateInterval: 86400, soc: {} };
+    const store = new AttackDataStore(config);
+    const v18Bundle: StixBundle = { type: "bundle", id: "bundle--v18-matrix", objects: [
+      { id: "attack-pattern--v18-only", type: "attack-pattern", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "v18 technique", external_references: [{ source_name: "mitre-attack", external_id: "T9001" }] },
+      { id: "x-mitre-data-component--v18", type: "x-mitre-data-component", name: "V18 Sensor" },
+      { id: "x-mitre-analytic--v18", type: "x-mitre-analytic", name: "v18 analytic", external_references: [{ source_name: "mitre-attack", external_id: "AN9001" }], x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--v18" }] },
+      { id: "x-mitre-detection-strategy--v18", type: "x-mitre-detection-strategy", name: "v18 strategy", external_references: [{ source_name: "mitre-attack", external_id: "DET9001" }], x_mitre_analytic_refs: ["x-mitre-analytic--v18"] },
+      { id: "relationship--v18", type: "relationship", relationship_type: "detects", source_ref: "x-mitre-detection-strategy--v18", target_ref: "attack-pattern--v18-only" },
+    ] as any[] };
+    const legacyBundle: StixBundle = { type: "bundle", id: "bundle--legacy-matrix", objects: [
+      { id: "attack-pattern--legacy-only", type: "attack-pattern", created: "2020-01-01T00:00:00Z", modified: "2023-01-01T00:00:00Z", name: "Legacy-only technique", external_references: [{ source_name: "mitre-attack", external_id: "T9002" }] },
+      { id: "x-mitre-data-component--legacy", type: "x-mitre-data-component", name: "Legacy Sensor" },
+      { id: "relationship--legacy", type: "relationship", relationship_type: "detects", source_ref: "x-mitre-data-component--legacy", target_ref: "attack-pattern--legacy-only" },
+    ] as any[] };
+    store.loadFromBundles(new Map([["enterprise", v18Bundle], ["mobile", legacyBundle]]));
+    const server = createMcpServer(config, store);
+    const client = new Client({ name: "mixed-matrix-coverage-test", version: "1" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    try {
+      const result = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["Legacy Sensor"] } });
+      expect(JSON.parse((result.content as { text: string }[])[0].text).detectableTechniques).toBe(1);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
+  it("uses legacy component relationships on a pre-v18-only bundle", async () => {
+    const config: MitreConfig = { dataDir: "/unused", matrices: ["enterprise"], updateInterval: 86400, soc: {} };
+    const store = createTestStore();
+    const server = createMcpServer(config, store);
+    const client = new Client({ name: "legacy-coverage-test", version: "1" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    try {
+      const result = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["Process"] } });
+      expect(JSON.parse((result.content as { text: string }[])[0].text).detectableTechniques).toBe(1);
+    } finally {
+      await client.close();
+      await server.close();
+    }
   });
 });

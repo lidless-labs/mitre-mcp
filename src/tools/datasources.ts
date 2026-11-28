@@ -2,6 +2,52 @@ import { referenceDataJson } from "../output.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AttackDataStore } from "../data/index.js";
+import type { AttackDataComponent, AttackDataSource } from "../types.js";
+
+function matchesName(input: string, name: string): boolean {
+  const normalizedInput = input.trim().toLowerCase();
+  const normalizedName = name.trim().toLowerCase();
+  return normalizedInput.length > 0 && (
+    normalizedName === normalizedInput || normalizedName.startsWith(`${normalizedInput} `)
+  );
+}
+
+export function resolveAvailableComponentIds(
+  availableDataSources: string[],
+  components: AttackDataComponent[],
+  dataSources: AttackDataSource[],
+): Set<string> {
+  const byStixId = new Map(dataSources.map((source) => [source.stixId, source]));
+  const componentIds = new Set<string>();
+
+  for (const suppliedValue of availableDataSources) {
+    const value = suppliedValue.trim();
+    if (!value) continue;
+    const separator = value.indexOf(":");
+    const sourcePrefix = separator >= 0 ? value.slice(0, separator).trim().toLowerCase() : "";
+    const componentName = (separator >= 0 ? value.slice(separator + 1) : value).trim().toLowerCase();
+
+    for (const component of components) {
+      const isId = [component.attackId, component.id, component.stixId]
+        .some((id) => id.toLowerCase() === value.toLowerCase());
+      const matchesComponent = matchesName(componentName, component.name);
+      const dataSource = byStixId.get(component.dataSourceId);
+      const matchesDataSource = separator < 0 && !!dataSource && matchesName(componentName, dataSource.name);
+      const namedDataSource = dataSources.some((source) => source.name.toLowerCase() === sourcePrefix);
+      const matchesLegacyPair = separator >= 0 && sourcePrefix.length > 0 && (
+        dataSource
+          ? dataSource.name.toLowerCase() === sourcePrefix && matchesComponent
+          : namedDataSource && component.name.toLowerCase() === componentName
+      );
+
+      if (isId || (separator < 0 && matchesComponent) || matchesDataSource || matchesLegacyPair) {
+        componentIds.add(component.stixId);
+      }
+    }
+  }
+
+  return componentIds;
+}
 
 export function registerDataSourceTools(
   server: McpServer,
@@ -96,7 +142,7 @@ export function registerDataSourceTools(
 
   server.tool(
     "mitre_detection_coverage",
-    "Analyze detection coverage based on available data sources in your environment",
+    "Analyze detection coverage. Available sources match data-component names exactly or by case-insensitive word-boundary prefix (for example, Process matches Process Creation and Process Access), ATT&CK data-component IDs (DCxxxx), or legacy DataSource: Component values.",
     {
       availableDataSources: z
         .array(z.string())
@@ -109,34 +155,47 @@ export function registerDataSourceTools(
         const allTechniques = store.getAllTechniques();
         const allTactics = store.getAllTactics();
         const allDataSources = store.getAllDataSources();
-        const allComponents = store.getDataComponents();
-
-        const availableNames = new Set(
-          availableDataSources.map((n) => n.toLowerCase()),
-        );
-
-        // Find data source stix IDs that match available sources
-        const availableDsStixIds = new Set(
-          allDataSources
-            .filter((ds) => availableNames.has(ds.name.toLowerCase()))
-            .map((ds) => ds.stixId),
-        );
-
-        // Find components belonging to available data sources
-        const availableComponentIds = new Set(
-          allComponents
-            .filter((dc) => availableDsStixIds.has(dc.dataSourceId))
-            .map((dc) => dc.stixId),
-        );
-
-        // Find detectable techniques via relationships
+        const matrices = store.getDataMatrices();
+        const componentsByMatrix = new Map(matrices.map((matrix) => [
+          matrix,
+          resolveAvailableComponentIds(availableDataSources, store.getDataComponents(matrix), allDataSources),
+        ]));
+        const matchedInputs = new Set<string>();
+        for (const input of availableDataSources) {
+          if (matrices.some((matrix) => resolveAvailableComponentIds([input], store.getDataComponents(matrix), allDataSources).size > 0)) {
+            matchedInputs.add(input.trim().toLowerCase());
+          }
+        }
         const detectableTechStixIds = new Set<string>();
-        for (const rel of store.getRelationships()) {
-          if (
-            rel.relationshipType === "detects" &&
-            availableComponentIds.has(rel.sourceRef)
-          ) {
-            detectableTechStixIds.add(rel.targetRef);
+        for (const matrix of matrices) {
+          const availableComponentIds = componentsByMatrix.get(matrix)!;
+          const relationships = store.getRelationships(matrix);
+
+          if (store.hasDetectionStrategiesForMatrix(matrix)) {
+            const analyticsById = new Map(store.getAllAnalytics(matrix).map((analytic) => [analytic.stixId, analytic]));
+            for (const strategy of store.getAllDetectionStrategies(matrix)) {
+              if (strategy.deprecated || strategy.revoked) continue;
+              const hasAvailableComponent = strategy.analyticIds.some((analyticId) => {
+                const analytic = analyticsById.get(analyticId);
+                return !!analytic && !analytic.deprecated && !analytic.revoked && analytic.logSourceReferences.some(
+                  (source) => !!source.x_mitre_data_component_ref && availableComponentIds.has(source.x_mitre_data_component_ref),
+                );
+              });
+              if (!hasAvailableComponent) continue;
+              for (const relationship of relationships) {
+                if (relationship.relationshipType === "detects" && relationship.sourceRef === strategy.stixId) {
+                  detectableTechStixIds.add(relationship.targetRef);
+                }
+              }
+            }
+          }
+          else {
+            // Legacy bundles connect data components directly to techniques.
+            for (const relationship of relationships) {
+              if (relationship.relationshipType === "detects" && availableComponentIds.has(relationship.sourceRef)) {
+                detectableTechStixIds.add(relationship.targetRef);
+              }
+            }
           }
         }
 
@@ -172,12 +231,11 @@ export function registerDataSourceTools(
           }));
 
         // Recommendations
-        const missingDsNames = allDataSources
-          .filter((ds) => !availableNames.has(ds.name.toLowerCase()))
-          .map((ds) => ds.name);
-
-        const recommendations = missingDsNames.slice(0, 5).map(
-          (name) => `Consider collecting "${name}" to improve coverage`,
+        const unmatchedInputs = availableDataSources.filter(
+          (name) => !matchedInputs.has(name.trim().toLowerCase()),
+        );
+        const recommendations = unmatchedInputs.slice(0, 5).map(
+          (name) => `No ATT&CK data component matches "${name}"`,
         );
 
         const result = {

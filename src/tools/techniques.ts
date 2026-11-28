@@ -68,6 +68,13 @@ export function registerTechniqueTools(
           platforms: technique.platforms,
           dataSources: technique.dataSources,
           detection: technique.detection,
+          detectionStrategies: store.getDetectionStrategiesForTechnique(technique.id).map((strategy) => ({
+            id: strategy.id,
+            name: strategy.name,
+            analyticIds: strategy.analyticIds.map((analyticId) =>
+              store.getAllAnalytics().find((analytic) => analytic.stixId === analyticId)?.id || analyticId,
+            ),
+          })),
           isSubtechnique: technique.isSubtechnique,
           deprecated: technique.deprecated,
           revoked: technique.revoked,

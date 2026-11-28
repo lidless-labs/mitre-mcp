@@ -104,7 +104,7 @@ export function registerTheHiveTools(
                 score += 3;
                 reasons.push(`Name matches "${kw}"`);
               }
-              if (t.detection.toLowerCase().includes(kw)) {
+              if (`${t.detection} ${store.getDetectionTextForTechnique(t.id)}`.toLowerCase().includes(kw)) {
                 score += 2;
                 reasons.push(`Detection mentions "${kw}"`);
               }
