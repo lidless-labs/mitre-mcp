@@ -151,7 +151,7 @@ export class AttackDataStore {
       this.techniquesByStixId.set(t.stixId, t);
     }
 
-    const tactics = parseTactics(bundle, ENTERPRISE_TACTIC_ORDER);
+    const tactics = parseTactics(bundle, ENTERPRISE_TACTIC_ORDER, matrix);
     for (const t of tactics) {
       if (this.tactics.has(t.id)) continue;
       t.order = this.tactics.size;

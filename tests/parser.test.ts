@@ -357,6 +357,23 @@ describe("parseTactics", () => {
     const tactics = parseTactics(fallbackBundle, ENTERPRISE_TACTIC_ORDER);
     expect(tactics.map((tactic) => tactic.shortName)).toEqual(["initial-access", "execution", "future-tactic"]);
   });
+
+  it.each(["empty", "missing"]) ("falls back to the table when matrix tactic_refs are %s", (refsState) => {
+    const hollowMatrix = {
+      id: "x-mitre-matrix--hollow",
+      type: "x-mitre-matrix",
+      created: "2025-01-01T00:00:00Z",
+      modified: "2025-01-01T00:00:00Z",
+      name: "Hollow Matrix",
+      ...(refsState === "empty" ? { tactic_refs: [] } : {}),
+    };
+    const tactics = parseTactics(
+      { ...mockBundle, objects: [...mockBundle.objects, hollowMatrix] },
+      ENTERPRISE_TACTIC_ORDER,
+    );
+
+    expect(tactics.map((tactic) => tactic.shortName)).toEqual(["initial-access", "execution"]);
+  });
 });
 
 describe("parseGroups", () => {

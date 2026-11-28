@@ -387,6 +387,66 @@ describe("AttackDataStore - Technique queries", () => {
 });
 
 describe("AttackDataStore - Matrix tactic ordering", () => {
+  it("selects the active matrix for the requested domain when older matrices appear first", () => {
+    const mobileBundle: StixBundle = {
+      type: "bundle",
+      id: "bundle--mobile-multiple-matrices",
+      objects: [
+        {
+          id: "x-mitre-tactic--mobile-execution",
+          type: "x-mitre-tactic",
+          created: "2025-01-01T00:00:00Z",
+          modified: "2025-01-01T00:00:00Z",
+          name: "Execution",
+          x_mitre_shortname: "execution",
+          external_references: [{ source_name: "mitre-attack", external_id: "TA0002" }],
+        },
+        {
+          id: "x-mitre-tactic--mobile-initial-access",
+          type: "x-mitre-tactic",
+          created: "2025-01-01T00:00:00Z",
+          modified: "2025-01-01T00:00:00Z",
+          name: "Initial Access",
+          x_mitre_shortname: "initial-access",
+          external_references: [{ source_name: "mitre-attack", external_id: "TA0001" }],
+        },
+        {
+          id: "x-mitre-tactic--mobile-legacy",
+          type: "x-mitre-tactic",
+          created: "2025-01-01T00:00:00Z",
+          modified: "2025-01-01T00:00:00Z",
+          name: "Legacy Tactic",
+          x_mitre_shortname: "legacy-tactic",
+          x_mitre_deprecated: true,
+          external_references: [{ source_name: "mitre-attack", external_id: "TA0099" }],
+        },
+        {
+          id: "x-mitre-matrix--network-effects",
+          type: "x-mitre-matrix",
+          created: "2025-01-01T00:00:00Z",
+          modified: "2025-01-01T00:00:00Z",
+          name: "Network-Based Effects",
+          x_mitre_domains: ["mobile-attack"],
+          tactic_refs: ["x-mitre-tactic--mobile-execution", "x-mitre-tactic--mobile-initial-access"],
+          x_mitre_deprecated: true,
+        },
+        {
+          id: "x-mitre-matrix--mobile",
+          type: "x-mitre-matrix",
+          created: "2025-01-01T00:00:00Z",
+          modified: "2025-01-01T00:00:00Z",
+          name: "Mobile ATT&CK",
+          x_mitre_domains: ["mobile-attack"],
+          tactic_refs: ["x-mitre-tactic--mobile-legacy", "x-mitre-tactic--mobile-initial-access", "x-mitre-tactic--mobile-execution"],
+        },
+      ],
+    };
+    const store = new AttackDataStore({ dataDir: "/tmp/test-mitre", matrices: ["mobile"], updateInterval: 86400 });
+    store.loadFromBundles(new Map([["mobile", mobileBundle]]));
+
+    expect(store.getAllTactics().map((item) => item.shortName)).toEqual(["initial-access", "execution", "legacy-tactic"]);
+  });
+
   it("keeps matrix order stable with enterprise first and prevents later matrices overwriting tactics", () => {
     const tactic = (id: string, shortName: string, name: string) => ({
       id: `x-mitre-tactic--${id}`,
@@ -404,7 +464,7 @@ describe("AttackDataStore - Matrix tactic ordering", () => {
         tactic("0006", "stealth", "Enterprise Stealth"),
         tactic("0002", "execution", "Enterprise Execution"),
         tactic("0001", "initial-access", "Initial Access"),
-        { id: "x-mitre-matrix--enterprise", type: "x-mitre-matrix", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Enterprise ATT&CK", tactic_refs: ["x-mitre-tactic--0006", "x-mitre-tactic--0002", "x-mitre-tactic--0001"] },
+        { id: "x-mitre-matrix--enterprise", type: "x-mitre-matrix", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Enterprise ATT&CK", x_mitre_domains: ["enterprise-attack"], tactic_refs: ["x-mitre-tactic--0006", "x-mitre-tactic--0002", "x-mitre-tactic--0001"] },
       ],
     };
     const mobile: StixBundle = {
@@ -413,7 +473,7 @@ describe("AttackDataStore - Matrix tactic ordering", () => {
       objects: [
         tactic("1002", "execution", "Mobile Execution"),
         tactic("1001", "mobile-only", "Mobile Only"),
-        { id: "x-mitre-matrix--mobile", type: "x-mitre-matrix", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Mobile ATT&CK", tactic_refs: ["x-mitre-tactic--1002", "x-mitre-tactic--1001"] },
+        { id: "x-mitre-matrix--mobile", type: "x-mitre-matrix", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Mobile ATT&CK", x_mitre_domains: ["mobile-attack"], tactic_refs: ["x-mitre-tactic--1002", "x-mitre-tactic--1001"] },
       ],
     };
     const store = new AttackDataStore({ dataDir: "/tmp/test-mitre", matrices: ["mobile", "enterprise"], updateInterval: 86400 });

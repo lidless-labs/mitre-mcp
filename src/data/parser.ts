@@ -12,6 +12,7 @@ import type {
   AttackTactic,
   AttackTechnique,
   ENTERPRISE_TACTIC_ORDER,
+  MatrixType,
   StixAttackPattern,
   StixBundle,
   StixCampaign,
@@ -110,15 +111,23 @@ export function parseAnalytics(bundle: StixBundle): AttackAnalytic[] {
 export function parseTactics(
   bundle: StixBundle,
   fallbackOrder: Record<string, number>,
+  matrixType?: MatrixType,
 ): AttackTactic[] {
   const tactics = bundle.objects.filter(
     (obj): obj is StixTactic => obj.type === "x-mitre-tactic" && !!obj.name,
   );
 
-  const matrix = bundle.objects.find((obj) => obj.type === "x-mitre-matrix") as StixMatrix | undefined;
-  // Use the legacy table only for bundles that have no matrix object.
+  const matrices = bundle.objects.filter((obj) => obj.type === "x-mitre-matrix") as StixMatrix[];
+  const domain = matrixType ? `${matrixType}-attack` : undefined;
+  const usableMatrices = matrices.filter(
+    (matrix) => !matrix.x_mitre_deprecated && !matrix.revoked && Array.isArray(matrix.tactic_refs) && matrix.tactic_refs.length > 0,
+  );
+  const matrix = domain
+    ? usableMatrices.find((candidate) => candidate.x_mitre_domains?.includes(domain))
+    : usableMatrices[0];
+  // Use the legacy table when the bundle has no usable matrix for this domain.
   const matrixOrder = matrix
-    ? new Map((Array.isArray(matrix.tactic_refs) ? matrix.tactic_refs : []).map((ref, index) => [ref, index]))
+    ? new Map(matrix.tactic_refs!.map((ref, index) => [ref, index]))
     : undefined;
 
   return tactics
@@ -133,9 +142,12 @@ export function parseTactics(
         shortName,
         description: t.description || "",
         order: matrixIndex ?? (matrixOrder ? matrixOrder.size + sourceIndex : fallbackOrder[shortName] ?? 99),
+        inactive: t.x_mitre_deprecated === true || t.revoked === true,
+        sourceIndex,
       };
     })
-    .sort((a, b) => a.order - b.order);
+    .sort((a, b) => Number(a.inactive) - Number(b.inactive) || a.order - b.order || a.sourceIndex - b.sourceIndex)
+    .map(({ inactive: _inactive, sourceIndex: _sourceIndex, ...tactic }) => tactic);
 }
 
 export function parseGroups(bundle: StixBundle): AttackGroup[] {

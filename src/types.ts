@@ -59,7 +59,8 @@ export interface StixTactic extends StixObject {
 
 export interface StixMatrix extends StixObject {
   type: "x-mitre-matrix";
-  tactic_refs: string[];
+  x_mitre_domains?: string[];
+  tactic_refs?: string[];
 }
 
 export interface StixIntrusionSet extends StixObject {
