@@ -210,7 +210,7 @@ export function registerWazuhTools(
                 score += 3;
                 reasons.push(`Name matches "${kw}"`);
               }
-              if (tech.detection.toLowerCase().includes(kw)) {
+              if (`${tech.detection} ${store.getDetectionTextForTechnique(tech.id)}`.toLowerCase().includes(kw)) {
                 score += 2;
                 reasons.push(`Detection mentions "${kw}"`);
               }

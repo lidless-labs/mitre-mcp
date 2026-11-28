@@ -2,6 +2,8 @@ import type {
   AttackCampaign,
   AttackDataComponent,
   AttackDataSource,
+  AttackDetectionStrategy,
+  AttackAnalytic,
   AttackGroup,
   AttackMitigation,
   AttackRelationship,
@@ -24,6 +26,8 @@ import {
   parseCampaigns,
   parseDataComponents,
   parseDataSources,
+  parseDetectionStrategies,
+  parseAnalytics,
   parseGroups,
   parseMitigations,
   parseRelationships,
@@ -52,6 +56,8 @@ export class AttackDataStore {
   private campaignsByStixId: Map<string, AttackCampaign> = new Map();
   private campaignsByName: Map<string, AttackCampaign> = new Map();
   private dataComponents: AttackDataComponent[] = [];
+  private detectionStrategies: Map<string, AttackDetectionStrategy> = new Map();
+  private analytics: Map<string, AttackAnalytic> = new Map();
   private relationships: AttackRelationship[] = [];
 
   private config: MitreConfig;
@@ -120,6 +126,8 @@ export class AttackDataStore {
     this.campaignsByStixId = next.campaignsByStixId;
     this.campaignsByName = next.campaignsByName;
     this.dataComponents = next.dataComponents;
+    this.detectionStrategies = next.detectionStrategies;
+    this.analytics = next.analytics;
     this.relationships = next.relationships;
     this.loaded = true;
   }
@@ -182,6 +190,42 @@ export class AttackDataStore {
 
     this.dataComponents.push(...parseDataComponents(bundle));
     this.relationships.push(...parseRelationships(bundle));
+    for (const strategy of parseDetectionStrategies(bundle)) {
+      this.detectionStrategies.set(strategy.stixId, strategy);
+    }
+    for (const analytic of parseAnalytics(bundle)) {
+      this.analytics.set(analytic.stixId, analytic);
+    }
+    this.attachDetectionData();
+  }
+
+  private attachDetectionData(): void {
+    const components = new Map(this.dataComponents.map((component) => [component.stixId, component]));
+    for (const strategy of this.detectionStrategies.values()) {
+      const detected = this.relationships
+        .filter((relationship) => relationship.relationshipType === "detects" && relationship.sourceRef === strategy.stixId)
+        .map((relationship) => this.techniquesByStixId.get(relationship.targetRef))
+        .filter((technique): technique is AttackTechnique => !!technique);
+      for (const technique of detected) {
+        if (!technique.detectionStrategies.some((item) => item.stixId === strategy.stixId)) {
+          technique.detectionStrategies.push(strategy);
+        }
+        for (const analyticRef of strategy.analyticIds) {
+          const analytic = this.analytics.get(analyticRef);
+          if (!analytic) continue;
+          for (const logSource of analytic.logSourceReferences) {
+            const component = logSource.x_mitre_data_component_ref
+              ? components.get(logSource.x_mitre_data_component_ref)
+              : undefined;
+            if (!component) continue;
+            const dataSource = this.dataSourcesByStixId.get(component.dataSourceId);
+            const sourceName = dataSource?.name || logSource.name;
+            const value = sourceName ? `${sourceName}: ${component.name}` : component.name;
+            if (!technique.dataSources.includes(value)) technique.dataSources.push(value);
+          }
+        }
+      }
+    }
   }
 
   isLoaded(): boolean {
@@ -512,6 +556,27 @@ export class AttackDataStore {
 
   getDataComponents(): AttackDataComponent[] {
     return this.dataComponents;
+  }
+
+  getAllDetectionStrategies(): AttackDetectionStrategy[] {
+    return Array.from(this.detectionStrategies.values());
+  }
+
+  getAllAnalytics(): AttackAnalytic[] {
+    return Array.from(this.analytics.values());
+  }
+
+  getDetectionStrategiesForTechnique(techniqueId: string): AttackDetectionStrategy[] {
+    return this.getTechnique(techniqueId)?.detectionStrategies || [];
+  }
+
+  getDetectionTextForTechnique(techniqueId: string): string {
+    const strategies = this.getDetectionStrategiesForTechnique(techniqueId);
+    const descriptions = strategies.flatMap((strategy) => [
+      strategy.description,
+      ...strategy.analyticIds.map((id) => this.analytics.get(id)?.description || ""),
+    ]);
+    return descriptions.filter(Boolean).join(" ");
   }
 
   getComponentsForDataSource(dsStixId: string): AttackDataComponent[] {

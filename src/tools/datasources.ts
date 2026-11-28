@@ -129,14 +129,31 @@ export function registerDataSourceTools(
             .map((dc) => dc.stixId),
         );
 
-        // Find detectable techniques via relationships
+        // v18+ strategies detect techniques and their analytics name the
+        // data components needed to detect them.
         const detectableTechStixIds = new Set<string>();
-        for (const rel of store.getRelationships()) {
-          if (
-            rel.relationshipType === "detects" &&
-            availableComponentIds.has(rel.sourceRef)
-          ) {
-            detectableTechStixIds.add(rel.targetRef);
+        if (store.getAllDetectionStrategies().length > 0) {
+          for (const strategy of store.getAllDetectionStrategies()) {
+            const hasAvailableComponent = strategy.analyticIds.some((analyticId) =>
+              store.getAllAnalytics()
+                .find((analytic) => analytic.stixId === analyticId)
+                ?.logSourceReferences.some((source) =>
+                  !!source.x_mitre_data_component_ref && availableComponentIds.has(source.x_mitre_data_component_ref),
+                ),
+            );
+            if (!hasAvailableComponent) continue;
+            for (const relationship of store.getRelationships()) {
+              if (relationship.relationshipType === "detects" && relationship.sourceRef === strategy.stixId) {
+                detectableTechStixIds.add(relationship.targetRef);
+              }
+            }
+          }
+        } else {
+          // Legacy bundles connect data components directly to techniques.
+          for (const rel of store.getRelationships()) {
+            if (rel.relationshipType === "detects" && availableComponentIds.has(rel.sourceRef)) {
+              detectableTechStixIds.add(rel.targetRef);
+            }
           }
         }
 

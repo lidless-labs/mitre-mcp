@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { createMcpServer } from "../src/index.js";
 import { AttackDataStore } from "../src/data/index.js";
 import type { MatrixType, MitreConfig, StixBundle } from "../src/types.js";
 
@@ -581,5 +584,42 @@ describe("AttackDataStore - Stats", () => {
     expect(stats.mitigations).toBe(2);
     expect(stats.dataSources).toBe(1);
     expect(stats.relationships).toBeGreaterThan(0);
+  });
+});
+
+describe("v18 detection tools", () => {
+  it("returns strategy coverage and technique detection details from local STIX fixtures", async () => {
+    const config: MitreConfig = { dataDir: "/unused", matrices: ["enterprise"], updateInterval: 86400, soc: {} };
+    const store = new AttackDataStore(config);
+    const v18Bundle: StixBundle = {
+      ...mockBundle,
+      id: "bundle--v18-tools-fixture",
+      objects: [
+        ...mockBundle.objects,
+        { id: "x-mitre-detection-strategy--test", type: "x-mitre-detection-strategy", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Process strategy", description: "Review process telemetry.", external_references: [{ source_name: "mitre-attack", external_id: "DET0001" }], x_mitre_analytic_refs: ["x-mitre-analytic--test"] },
+        { id: "x-mitre-analytic--test", type: "x-mitre-analytic", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Process analytic", description: "Identify suspicious command telemetry.", external_references: [{ source_name: "mitre-attack", external_id: "AN0001" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--proc-creation", name: "Process Creation", channel: "Security" }], x_mitre_mutable_elements: [] },
+        { id: "relationship--v18-detects", type: "relationship", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", relationship_type: "detects", source_ref: "x-mitre-detection-strategy--test", target_ref: "attack-pattern--t1059" },
+      ] as any[],
+    };
+    store.loadFromBundles(new Map([["enterprise", v18Bundle]]));
+    const server = createMcpServer(config, store);
+    const client = new Client({ name: "v18-tools-test", version: "1" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    try {
+      const coverage = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["Process"] } });
+      const coverageResult = JSON.parse((coverage.content as { text: string }[])[0].text);
+      expect(coverageResult.detectableTechniques).toBeGreaterThan(0);
+      const missing = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["Network Traffic"] } });
+      expect(JSON.parse((missing.content as { text: string }[])[0].text).detectableTechniques).toBe(0);
+      const technique = await client.callTool({ name: "mitre_get_technique", arguments: { techniqueId: "T1059" } });
+      const techniqueResult = JSON.parse((technique.content as { text: string }[])[0].text);
+      expect(techniqueResult.detectionStrategies).toEqual([{ id: "DET0001", name: "Process strategy", analyticIds: ["AN0001"] }]);
+      expect(techniqueResult.dataSources).toContain("Process: Process Creation");
+    } finally {
+      await client.close();
+      await server.close();
+    }
   });
 });

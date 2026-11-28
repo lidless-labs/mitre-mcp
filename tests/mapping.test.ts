@@ -264,6 +264,28 @@ const mockBundle: StixBundle = {
       source_ref: "x-mitre-data-component--proc-creation",
       target_ref: "attack-pattern--t1059",
     },
+    {
+      id: "x-mitre-detection-strategy--test", type: "x-mitre-detection-strategy",
+      created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z",
+      name: "Script execution strategy", description: "Correlate distinctive process telemetry.",
+      external_references: [{ source_name: "mitre-attack", external_id: "DET0001" }],
+      x_mitre_analytic_refs: ["x-mitre-analytic--test"],
+    },
+    {
+      id: "x-mitre-analytic--test", type: "x-mitre-analytic",
+      created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z",
+      name: "PowerShell process analytic", description: "Flag obfuscated script telemetry.",
+      external_references: [{ source_name: "mitre-attack", external_id: "AN0001" }],
+      x_mitre_platforms: ["Windows"],
+      x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--proc-creation", name: "Process Creation", channel: "Security" }],
+      x_mitre_mutable_elements: ["process name"],
+    },
+    {
+      id: "rel--v18-detects", type: "relationship",
+      created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z",
+      relationship_type: "detects", source_ref: "x-mitre-detection-strategy--test",
+      target_ref: "attack-pattern--t1059001",
+    },
   ] as any[],
 };
 
@@ -448,5 +470,11 @@ describe("Mapping - data source detection coverage", () => {
     }
 
     expect(detectable).toBeGreaterThan(0);
+  });
+
+  it("loads v18 strategy and analytic descriptions for technique matching", () => {
+    expect(store.getDetectionStrategiesForTechnique("T1059.001").map((strategy) => strategy.id)).toContain("DET0001");
+    expect(store.getDetectionTextForTechnique("T1059.001")).toContain("obfuscated script telemetry");
+    expect(store.getTechnique("T1059.001")?.dataSources).toContain("Process: Process Creation");
   });
 });

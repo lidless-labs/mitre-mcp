@@ -8,6 +8,8 @@ import {
   parseDataSources,
   parseDataComponents,
   parseRelationships,
+  parseDetectionStrategies,
+  parseAnalytics,
 } from "../src/data/parser.js";
 import type { StixBundle } from "../src/types.js";
 import { ENTERPRISE_TACTIC_ORDER } from "../src/types.js";
@@ -275,6 +277,22 @@ describe("parseTechniques", () => {
     const t1059 = techniques.find((t) => t.id === "T1059");
     expect(t1059!.dataSources).toContain("Command: Command Execution");
     expect(t1059!.dataSources).toContain("Process: Process Creation");
+  });
+});
+
+describe("v18 detection objects", () => {
+  const v18Bundle: StixBundle = {
+    type: "bundle",
+    id: "bundle--v18-detection-fixture",
+    objects: [
+      { id: "x-mitre-detection-strategy--fixture", type: "x-mitre-detection-strategy", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Process execution strategy", description: "Review process creation telemetry.", external_references: [{ source_name: "mitre-attack", external_id: "DET0001" }], x_mitre_analytic_refs: ["x-mitre-analytic--fixture"] },
+      { id: "x-mitre-analytic--fixture", type: "x-mitre-analytic", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Process creation analytic", description: "Find suspicious script block telemetry.", external_references: [{ source_name: "mitre-attack", external_id: "AN0001" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--proc-creation", name: "Process Creation", channel: "Security" }], x_mitre_mutable_elements: ["process name"] },
+    ],
+  };
+
+  it("parses strategies and analytics with their ATT&CK fields", () => {
+    expect(parseDetectionStrategies(v18Bundle)).toMatchObject([{ id: "DET0001", analyticIds: ["x-mitre-analytic--fixture"] }]);
+    expect(parseAnalytics(v18Bundle)).toMatchObject([{ id: "AN0001", platforms: ["Windows"], logSourceReferences: [{ x_mitre_data_component_ref: "x-mitre-data-component--proc-creation", channel: "Security" }], mutableElements: ["process name"] }]);
   });
 });
 
