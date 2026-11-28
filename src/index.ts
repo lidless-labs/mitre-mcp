@@ -86,25 +86,25 @@ export function createMcpServer(config: ReturnType<typeof loadConfig>, store: At
   } = {};
 
   if (config.soc.wazuh) {
-    const wazuhClient = new WazuhClient(config.soc.wazuh);
+    const wazuhClient = new WazuhClient(config.soc.wazuh, config.httpTimeoutMs);
     socClients.wazuh = wazuhClient;
     registerWazuhTools(server, store, wazuhClient);
   }
 
   if (config.soc.thehive) {
-    const thehiveClient = new TheHiveClient(config.soc.thehive);
+    const thehiveClient = new TheHiveClient(config.soc.thehive, config.httpTimeoutMs);
     socClients.thehive = thehiveClient;
     registerTheHiveTools(server, store, thehiveClient);
   }
 
   if (config.soc.cortex) {
-    const cortexClient = new CortexClient(config.soc.cortex);
+    const cortexClient = new CortexClient(config.soc.cortex, config.httpTimeoutMs);
     socClients.cortex = cortexClient;
     registerCortexTools(server, store, cortexClient);
   }
 
   if (config.soc.misp) {
-    const mispClient = new MispClient(config.soc.misp);
+    const mispClient = new MispClient(config.soc.misp, config.httpTimeoutMs);
     socClients.misp = mispClient;
     registerMispTools(server, store, mispClient);
   }

@@ -106,12 +106,12 @@ async function withHttpsServer(
   }
 }
 
-function hiveClient(baseUrl: string): TheHiveClient {
-  return new TheHiveClient({ url: baseUrl, apiKey: "test-api-key" });
+function hiveClient(baseUrl: string, requestTimeoutMs = 30_000): TheHiveClient {
+  return new TheHiveClient({ url: baseUrl, apiKey: "test-api-key" }, requestTimeoutMs);
 }
 
-function mispClient(baseUrl: string, verifySsl: boolean): MispClient {
-  return new MispClient({ url: baseUrl, apiKey: "test-api-key", verifySsl });
+function mispClient(baseUrl: string, verifySsl: boolean, requestTimeoutMs = 30_000): MispClient {
+  return new MispClient({ url: baseUrl, apiKey: "test-api-key", verifySsl }, requestTimeoutMs);
 }
 
 describe("SOC client HTTP path (undici fetch)", () => {
@@ -245,36 +245,26 @@ describe("SOC client HTTP path (undici fetch)", () => {
 
   describe("timeout behavior", () => {
     it("maps fetch timeouts to ok:false via AbortSignal.timeout", async () => {
-      const realFetch = globalThis.fetch;
-      vi.spyOn(globalThis, "fetch").mockImplementation((url, init) =>
-        realFetch(url, { ...init, signal: AbortSignal.timeout(50) }),
-      );
-
       await withHttpServer((_req, _res) => {
         // Never respond; the client-side timeout should fire first.
       }, async (baseUrl) => {
-        const result = await hiveClient(baseUrl).request("GET", "/api/v1/slow");
+        const result = await hiveClient(baseUrl, 50).request("GET", "/api/v1/slow");
 
         expect(result.ok).toBe(false);
         expect(result.status).toBeUndefined();
-        expect(result.error).toMatch(/timed out|timeout|aborted/i);
+        expect(result.error).toBe("TheHive request timed out after 50 ms.");
       });
     });
 
     it("maps fetch timeouts to ok:false on the per-request undici dispatcher path", async () => {
-      const realFetch = globalThis.fetch;
-      vi.spyOn(globalThis, "fetch").mockImplementation((url, init) =>
-        realFetch(url, { ...init, signal: AbortSignal.timeout(50) }),
-      );
-
       await withHttpsServer((_req, _res) => {
         // Never respond; the client-side timeout should fire first.
       }, async (baseUrl) => {
-        const result = await mispClient(baseUrl, false).request("GET", "/events/index");
+        const result = await mispClient(baseUrl, false, 50).request("GET", "/events/index");
 
         expect(result.ok).toBe(false);
         expect(result.status).toBeUndefined();
-        expect(result.error).toMatch(/timed out|timeout|aborted/i);
+        expect(result.error).toBe("MISP request timed out after 50 ms.");
       });
     });
   });

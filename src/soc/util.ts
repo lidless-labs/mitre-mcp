@@ -125,10 +125,12 @@ export function externalDataJson(
 }
 
 /** Only locally chosen messages may cross the SOC error boundary. */
-export function socRequestError(error?: unknown): string {
+export function socRequestError(error?: unknown, operation = "SOC request", timeoutMs?: number): string {
   if (error instanceof OperationError) return error.message;
   if (error instanceof DOMException) {
-    if (error.name === "TimeoutError") return "SOC request timed out.";
+    if (error.name === "TimeoutError") {
+      return `${operation} timed out${timeoutMs === undefined ? "" : ` after ${timeoutMs} ms`}.`;
+    }
     if (error.name === "AbortError") return "SOC request aborted.";
   }
   return "SOC request failed.";
