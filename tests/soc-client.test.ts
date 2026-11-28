@@ -1,3 +1,5 @@
+// content-guard: allow infrastructure/private-hostname file
+// content-guard: allow secret/private-key-block file
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createServer as createHttpsServer, type Server as HttpsServer } from "node:https";

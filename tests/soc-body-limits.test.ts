@@ -1,3 +1,4 @@
+// content-guard: allow infrastructure/private-hostname file
 import { afterEach, expect, it, vi } from "vitest";
 import { CortexClient, MispClient, TheHiveClient, WazuhClient } from "../src/soc/client.js";
 const clients = () => [
