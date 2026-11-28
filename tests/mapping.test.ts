@@ -264,32 +264,10 @@ const mockBundle: StixBundle = {
       source_ref: "x-mitre-data-component--proc-creation",
       target_ref: "attack-pattern--t1059",
     },
-    {
-      id: "x-mitre-detection-strategy--test", type: "x-mitre-detection-strategy",
-      created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z",
-      name: "Script execution strategy", description: "Correlate distinctive process telemetry.",
-      external_references: [{ source_name: "mitre-attack", external_id: "DET0001" }],
-      x_mitre_analytic_refs: ["x-mitre-analytic--test"],
-    },
-    {
-      id: "x-mitre-analytic--test", type: "x-mitre-analytic",
-      created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z",
-      name: "PowerShell process analytic", description: "Flag obfuscated script telemetry.",
-      external_references: [{ source_name: "mitre-attack", external_id: "AN0001" }],
-      x_mitre_platforms: ["Windows"],
-      x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--proc-creation", name: "Process Creation", channel: "Security" }],
-      x_mitre_mutable_elements: ["process name"],
-    },
-    {
-      id: "rel--v18-detects", type: "relationship",
-      created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z",
-      relationship_type: "detects", source_ref: "x-mitre-detection-strategy--test",
-      target_ref: "attack-pattern--t1059001",
-    },
   ] as any[],
 };
 
-function createTestStore(): AttackDataStore {
+function createTestStore(bundle: StixBundle = mockBundle): AttackDataStore {
   const config: MitreConfig = {
     dataDir: "/tmp/test-mitre-mapping",
     matrices: ["enterprise"],
@@ -297,9 +275,38 @@ function createTestStore(): AttackDataStore {
   };
   const store = new AttackDataStore(config);
   const bundles = new Map<MatrixType, StixBundle>();
-  bundles.set("enterprise", mockBundle);
+  bundles.set("enterprise", bundle);
   store.loadFromBundles(bundles);
   return store;
+}
+
+function createV18Bundle(): StixBundle {
+  const objects = mockBundle.objects
+    .filter((object) => object.id !== "rel--8")
+    .map((object) => {
+      const copy = { ...object } as Record<string, unknown>;
+      if (copy.type === "attack-pattern") {
+        delete copy.x_mitre_data_sources;
+        delete copy.x_mitre_detection;
+      }
+      if (copy.type === "x-mitre-data-component") {
+        delete copy.x_mitre_data_source_ref;
+        if (copy.id === "x-mitre-data-component--proc-creation") {
+          copy.external_references = [{ source_name: "mitre-attack", external_id: "DC0001" }];
+        }
+      }
+      if (copy.type === "x-mitre-data-source") copy.x_mitre_deprecated = true;
+      return copy;
+    });
+  objects.push(
+    { id: "x-mitre-data-component--proc-access", type: "x-mitre-data-component", name: "Process Access" },
+    { id: "x-mitre-data-component--network-flow", type: "x-mitre-data-component", name: "Network Traffic Flow" },
+    { id: "x-mitre-data-component--file-access", type: "x-mitre-data-component", name: "File Access" },
+    { id: "x-mitre-detection-strategy--test", type: "x-mitre-detection-strategy", name: "Script execution strategy", description: "Correlate distinctive process telemetry.", external_references: [{ source_name: "mitre-attack", external_id: "DET0001" }], x_mitre_analytic_refs: ["x-mitre-analytic--test"] },
+    { id: "x-mitre-analytic--test", type: "x-mitre-analytic", name: "PowerShell process analytic", description: "Flag obfuscated script telemetry.", external_references: [{ source_name: "mitre-attack", external_id: "AN0001" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: ["x-mitre-data-component--proc-creation", "x-mitre-data-component--proc-access", "x-mitre-data-component--network-flow", "x-mitre-data-component--file-access"].map((ref) => ({ x_mitre_data_component_ref: ref, name: "WinEventLog:Sysmon", channel: "Security" })), x_mitre_mutable_elements: [{ field: "process name", description: "May vary." }] },
+    { id: "rel--v18-detects", type: "relationship", relationship_type: "detects", source_ref: "x-mitre-detection-strategy--test", target_ref: "attack-pattern--t1059001" },
+  );
+  return { type: "bundle", id: "bundle--v18-mapping-fixture", objects: objects as any[] };
 }
 
 describe("Mapping - technique search with combined filters", () => {
@@ -473,8 +480,10 @@ describe("Mapping - data source detection coverage", () => {
   });
 
   it("loads v18 strategy and analytic descriptions for technique matching", () => {
-    expect(store.getDetectionStrategiesForTechnique("T1059.001").map((strategy) => strategy.id)).toContain("DET0001");
-    expect(store.getDetectionTextForTechnique("T1059.001")).toContain("obfuscated script telemetry");
-    expect(store.getTechnique("T1059.001")?.dataSources).toContain("Process: Process Creation");
+    const v18Store = createTestStore(createV18Bundle());
+    expect(v18Store.getDetectionStrategiesForTechnique("T1059.001").map((strategy) => strategy.id)).toContain("DET0001");
+    expect(v18Store.getDetectionTextForTechnique("T1059.001")).toContain("obfuscated script telemetry");
+    expect(v18Store.getTechnique("T1059.001")?.dataSources).toContain("Process Creation");
+    expect(v18Store.getTechnique("T1059.001")?.dataSources).not.toContain("WinEventLog:Sysmon: Process Creation");
   });
 });

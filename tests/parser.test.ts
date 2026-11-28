@@ -286,13 +286,23 @@ describe("v18 detection objects", () => {
     id: "bundle--v18-detection-fixture",
     objects: [
       { id: "x-mitre-detection-strategy--fixture", type: "x-mitre-detection-strategy", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Process execution strategy", description: "Review process creation telemetry.", external_references: [{ source_name: "mitre-attack", external_id: "DET0001" }], x_mitre_analytic_refs: ["x-mitre-analytic--fixture"] },
-      { id: "x-mitre-analytic--fixture", type: "x-mitre-analytic", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Process creation analytic", description: "Find suspicious script block telemetry.", external_references: [{ source_name: "mitre-attack", external_id: "AN0001" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--proc-creation", name: "Process Creation", channel: "Security" }], x_mitre_mutable_elements: ["process name"] },
+      { id: "x-mitre-analytic--fixture", type: "x-mitre-analytic", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Process creation analytic", description: "Find suspicious script block telemetry.", external_references: [{ source_name: "mitre-attack", external_id: "AN0001" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--proc-creation", name: "WinEventLog:Sysmon", channel: "Security" }], x_mitre_mutable_elements: [{ field: "process name", description: "The process name may vary." }] },
+      { id: "x-mitre-data-component--proc-creation", type: "x-mitre-data-component", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Process Creation", external_references: [{ source_name: "mitre-attack", external_id: "DC0001" }] },
+      { id: "x-mitre-detection-strategy--deprecated", type: "x-mitre-detection-strategy", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Deprecated strategy", x_mitre_deprecated: true, revoked: true },
+      { id: "x-mitre-analytic--deprecated", type: "x-mitre-analytic", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Deprecated analytic", x_mitre_deprecated: true, revoked: true },
     ],
   };
 
   it("parses strategies and analytics with their ATT&CK fields", () => {
-    expect(parseDetectionStrategies(v18Bundle)).toMatchObject([{ id: "DET0001", analyticIds: ["x-mitre-analytic--fixture"] }]);
-    expect(parseAnalytics(v18Bundle)).toMatchObject([{ id: "AN0001", platforms: ["Windows"], logSourceReferences: [{ x_mitre_data_component_ref: "x-mitre-data-component--proc-creation", channel: "Security" }], mutableElements: ["process name"] }]);
+    expect(parseDetectionStrategies(v18Bundle)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "DET0001", analyticIds: ["x-mitre-analytic--fixture"] }),
+      expect.objectContaining({ name: "Deprecated strategy", deprecated: true, revoked: true }),
+    ]));
+    expect(parseAnalytics(v18Bundle)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "AN0001", platforms: ["Windows"], logSourceReferences: [{ x_mitre_data_component_ref: "x-mitre-data-component--proc-creation", name: "WinEventLog:Sysmon", channel: "Security" }], mutableElements: [{ field: "process name", description: "The process name may vary." }] }),
+      expect.objectContaining({ name: "Deprecated analytic", deprecated: true, revoked: true }),
+    ]));
+    expect(parseDataComponents(v18Bundle)[0]).toMatchObject({ attackId: "DC0001", dataSourceId: "" });
   });
 });
 

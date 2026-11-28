@@ -595,28 +595,65 @@ describe("v18 detection tools", () => {
       ...mockBundle,
       id: "bundle--v18-tools-fixture",
       objects: [
-        ...mockBundle.objects,
+        ...mockBundle.objects
+          .filter((object) => !(object.type === "relationship" && (object as any).relationship_type === "detects"))
+          .map((object) => {
+            const copy = { ...object } as Record<string, unknown>;
+            if (copy.type === "attack-pattern") {
+              delete copy.x_mitre_data_sources;
+              delete copy.x_mitre_detection;
+            }
+            if (copy.type === "x-mitre-data-component") {
+              delete copy.x_mitre_data_source_ref;
+              if (copy.id === "x-mitre-data-component--proc-creation") {
+                copy.external_references = [{ source_name: "mitre-attack", external_id: "DC0001" }];
+              }
+            }
+            if (copy.type === "x-mitre-data-source") copy.x_mitre_deprecated = true;
+            return copy;
+          }),
+        { id: "x-mitre-data-component--proc-access", type: "x-mitre-data-component", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Process Access" },
+        { id: "x-mitre-data-component--network-flow", type: "x-mitre-data-component", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Network Traffic Flow" },
+        { id: "x-mitre-data-component--file-access", type: "x-mitre-data-component", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "File Access" },
         { id: "x-mitre-detection-strategy--test", type: "x-mitre-detection-strategy", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Process strategy", description: "Review process telemetry.", external_references: [{ source_name: "mitre-attack", external_id: "DET0001" }], x_mitre_analytic_refs: ["x-mitre-analytic--test"] },
-        { id: "x-mitre-analytic--test", type: "x-mitre-analytic", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Process analytic", description: "Identify suspicious command telemetry.", external_references: [{ source_name: "mitre-attack", external_id: "AN0001" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: [{ x_mitre_data_component_ref: "x-mitre-data-component--proc-creation", name: "Process Creation", channel: "Security" }], x_mitre_mutable_elements: [] },
+        { id: "x-mitre-analytic--test", type: "x-mitre-analytic", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", name: "Process analytic", description: "Identify suspicious command telemetry.", external_references: [{ source_name: "mitre-attack", external_id: "AN0001" }], x_mitre_platforms: ["Windows"], x_mitre_log_source_references: ["x-mitre-data-component--proc-creation", "x-mitre-data-component--proc-access", "x-mitre-data-component--network-flow", "x-mitre-data-component--file-access"].map((ref) => ({ x_mitre_data_component_ref: ref, name: "WinEventLog:Sysmon", channel: "Security" })), x_mitre_mutable_elements: [{ field: "process name", description: "May vary." }] },
         { id: "relationship--v18-detects", type: "relationship", created: "2025-01-01T00:00:00Z", modified: "2025-01-01T00:00:00Z", relationship_type: "detects", source_ref: "x-mitre-detection-strategy--test", target_ref: "attack-pattern--t1059" },
       ] as any[],
     };
-    store.loadFromBundles(new Map([["enterprise", v18Bundle]]));
+    const legacyMobileBundle: StixBundle = {
+      type: "bundle",
+      id: "bundle--legacy-mobile-fixture",
+      objects: [
+        { id: "attack-pattern--legacy-only", type: "attack-pattern", created: "2020-01-01T00:00:00Z", modified: "2023-01-01T00:00:00Z", name: "Legacy-only technique", external_references: [{ source_name: "mitre-attack", external_id: "T9998" }], kill_chain_phases: [{ kill_chain_name: "mitre-attack", phase_name: "execution" }] },
+        { id: "x-mitre-data-component--legacy-sensor", type: "x-mitre-data-component", created: "2020-01-01T00:00:00Z", modified: "2023-01-01T00:00:00Z", name: "Legacy Sensor", x_mitre_data_source_ref: "x-mitre-data-source--process" },
+        { id: "relationship--legacy-only-detects", type: "relationship", created: "2020-01-01T00:00:00Z", modified: "2023-01-01T00:00:00Z", relationship_type: "detects", source_ref: "x-mitre-data-component--legacy-sensor", target_ref: "attack-pattern--legacy-only" },
+      ] as any[],
+    };
+    store.loadFromBundles(new Map([["enterprise", v18Bundle], ["mobile", legacyMobileBundle]]));
     const server = createMcpServer(config, store);
     const client = new Client({ name: "v18-tools-test", version: "1" });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     await client.connect(clientTransport);
     try {
-      const coverage = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["Process"] } });
+      const coverage = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["Process", "Network Traffic", "File"] } });
       const coverageResult = JSON.parse((coverage.content as { text: string }[])[0].text);
       expect(coverageResult.detectableTechniques).toBeGreaterThan(0);
-      const missing = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["Network Traffic"] } });
+      const network = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["Network Traffic"] } });
+      expect(JSON.parse((network.content as { text: string }[])[0].text).detectableTechniques).toBeGreaterThan(0);
+      const componentId = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["DC0001"] } });
+      expect(JSON.parse((componentId.content as { text: string }[])[0].text).detectableTechniques).toBeGreaterThan(0);
+      const legacyPair = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["Process: Process Creation"] } });
+      expect(JSON.parse((legacyPair.content as { text: string }[])[0].text).detectableTechniques).toBeGreaterThan(0);
+      const legacyMatrix = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["Legacy Sensor"] } });
+      expect(JSON.parse((legacyMatrix.content as { text: string }[])[0].text).detectableTechniques).toBe(1);
+      const missing = await client.callTool({ name: "mitre_detection_coverage", arguments: { availableDataSources: ["Unmatched source"] } });
       expect(JSON.parse((missing.content as { text: string }[])[0].text).detectableTechniques).toBe(0);
       const technique = await client.callTool({ name: "mitre_get_technique", arguments: { techniqueId: "T1059" } });
       const techniqueResult = JSON.parse((technique.content as { text: string }[])[0].text);
       expect(techniqueResult.detectionStrategies).toEqual([{ id: "DET0001", name: "Process strategy", analyticIds: ["AN0001"] }]);
-      expect(techniqueResult.dataSources).toContain("Process: Process Creation");
+      expect(techniqueResult.dataSources).toContain("Process Creation");
+      expect(techniqueResult.dataSources).not.toContain("WinEventLog:Sysmon: Process Creation");
     } finally {
       await client.close();
       await server.close();

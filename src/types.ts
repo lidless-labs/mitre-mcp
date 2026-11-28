@@ -90,6 +90,11 @@ export interface StixDataComponent extends StixObject {
   x_mitre_data_source_ref?: string;
 }
 
+export interface StixMutableElement {
+  field: string;
+  description: string;
+}
+
 export interface StixDetectionStrategy extends StixObject {
   type: "x-mitre-detection-strategy";
   x_mitre_analytic_refs?: string[];
@@ -105,7 +110,7 @@ export interface StixAnalytic extends StixObject {
   type: "x-mitre-analytic";
   x_mitre_platforms?: string[];
   x_mitre_log_source_references?: StixAnalyticLogSourceReference[];
-  x_mitre_mutable_elements?: string[];
+  x_mitre_mutable_elements?: StixMutableElement[];
 }
 
 export interface StixCampaign extends StixObject {
@@ -140,6 +145,8 @@ export interface AttackDetectionStrategy {
   name: string;
   description: string;
   analyticIds: string[];
+  deprecated: boolean;
+  revoked: boolean;
 }
 
 export interface AttackAnalytic {
@@ -149,7 +156,9 @@ export interface AttackAnalytic {
   description: string;
   platforms: string[];
   logSourceReferences: StixAnalyticLogSourceReference[];
-  mutableElements: string[];
+  mutableElements: StixMutableElement[];
+  deprecated: boolean;
+  revoked: boolean;
 }
 
 export interface AttackTactic {
@@ -207,6 +216,7 @@ export interface AttackDataSource {
 export interface AttackDataComponent {
   id: string;
   stixId: string;
+  attackId: string;
   name: string;
   description: string;
   dataSourceId: string;

@@ -2,6 +2,41 @@ import { referenceDataJson } from "../output.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AttackDataStore } from "../data/index.js";
+import type { AttackDataComponent, AttackDataSource } from "../types.js";
+
+function resolveAvailableComponentIds(
+  availableDataSources: string[],
+  components: AttackDataComponent[],
+  dataSources: AttackDataSource[],
+): Set<string> {
+  const byStixId = new Map(dataSources.map((source) => [source.stixId, source]));
+  const componentIds = new Set<string>();
+
+  for (const suppliedValue of availableDataSources) {
+    const value = suppliedValue.trim();
+    if (!value) continue;
+    const separator = value.indexOf(":");
+    const sourcePrefix = separator >= 0 ? value.slice(0, separator).trim().toLowerCase() : "";
+    const componentName = (separator >= 0 ? value.slice(separator + 1) : value).trim().toLowerCase();
+
+    for (const component of components) {
+      const isId = [component.attackId, component.id, component.stixId]
+        .some((id) => id.toLowerCase() === value.toLowerCase());
+      const matchesComponent = componentName.length > 0 && component.name.toLowerCase().startsWith(componentName);
+      const dataSource = byStixId.get(component.dataSourceId);
+      const matchesDataSource = separator < 0 && !!dataSource && dataSource.name.toLowerCase().startsWith(componentName);
+      const matchesLegacyPair = separator >= 0 && matchesComponent && (
+        !dataSource || dataSource.name.toLowerCase() === sourcePrefix || dataSource.name.toLowerCase().startsWith(sourcePrefix)
+      );
+
+      if (isId || (separator < 0 && matchesComponent) || matchesDataSource || matchesLegacyPair) {
+        componentIds.add(component.stixId);
+      }
+    }
+  }
+
+  return componentIds;
+}
 
 export function registerDataSourceTools(
   server: McpServer,
@@ -96,7 +131,7 @@ export function registerDataSourceTools(
 
   server.tool(
     "mitre_detection_coverage",
-    "Analyze detection coverage based on available data sources in your environment",
+    "Analyze detection coverage. Available sources match data-component names or prefixes (for example, Process matches Process Creation and Process Access), ATT&CK data-component IDs (DCxxxx), or legacy DataSource: Component values.",
     {
       availableDataSources: z
         .array(z.string())
@@ -109,50 +144,39 @@ export function registerDataSourceTools(
         const allTechniques = store.getAllTechniques();
         const allTactics = store.getAllTactics();
         const allDataSources = store.getAllDataSources();
-        const allComponents = store.getDataComponents();
-
         const availableNames = new Set(
           availableDataSources.map((n) => n.toLowerCase()),
         );
-
-        // Find data source stix IDs that match available sources
-        const availableDsStixIds = new Set(
-          allDataSources
-            .filter((ds) => availableNames.has(ds.name.toLowerCase()))
-            .map((ds) => ds.stixId),
-        );
-
-        // Find components belonging to available data sources
-        const availableComponentIds = new Set(
-          allComponents
-            .filter((dc) => availableDsStixIds.has(dc.dataSourceId))
-            .map((dc) => dc.stixId),
-        );
-
-        // v18+ strategies detect techniques and their analytics name the
-        // data components needed to detect them.
         const detectableTechStixIds = new Set<string>();
-        if (store.getAllDetectionStrategies().length > 0) {
-          for (const strategy of store.getAllDetectionStrategies()) {
-            const hasAvailableComponent = strategy.analyticIds.some((analyticId) =>
-              store.getAllAnalytics()
-                .find((analytic) => analytic.stixId === analyticId)
-                ?.logSourceReferences.some((source) =>
-                  !!source.x_mitre_data_component_ref && availableComponentIds.has(source.x_mitre_data_component_ref),
-                ),
-            );
-            if (!hasAvailableComponent) continue;
-            for (const relationship of store.getRelationships()) {
-              if (relationship.relationshipType === "detects" && relationship.sourceRef === strategy.stixId) {
-                detectableTechStixIds.add(relationship.targetRef);
+        for (const matrix of store.getDataMatrices()) {
+          const components = store.getDataComponents(matrix);
+          const availableComponentIds = resolveAvailableComponentIds(availableDataSources, components, allDataSources);
+          const relationships = store.getRelationships(matrix);
+
+          if (store.hasDetectionStrategiesForMatrix(matrix)) {
+            const analyticsById = new Map(store.getAllAnalytics(matrix).map((analytic) => [analytic.stixId, analytic]));
+            for (const strategy of store.getAllDetectionStrategies(matrix)) {
+              if (strategy.deprecated || strategy.revoked) continue;
+              const hasAvailableComponent = strategy.analyticIds.some((analyticId) => {
+                const analytic = analyticsById.get(analyticId);
+                return !!analytic && !analytic.deprecated && !analytic.revoked && analytic.logSourceReferences.some(
+                  (source) => !!source.x_mitre_data_component_ref && availableComponentIds.has(source.x_mitre_data_component_ref),
+                );
+              });
+              if (!hasAvailableComponent) continue;
+              for (const relationship of relationships) {
+                if (relationship.relationshipType === "detects" && relationship.sourceRef === strategy.stixId) {
+                  detectableTechStixIds.add(relationship.targetRef);
+                }
               }
             }
           }
-        } else {
-          // Legacy bundles connect data components directly to techniques.
-          for (const rel of store.getRelationships()) {
-            if (rel.relationshipType === "detects" && availableComponentIds.has(rel.sourceRef)) {
-              detectableTechStixIds.add(rel.targetRef);
+          else {
+            // Legacy bundles connect data components directly to techniques.
+            for (const relationship of relationships) {
+              if (relationship.relationshipType === "detects" && availableComponentIds.has(relationship.sourceRef)) {
+                detectableTechStixIds.add(relationship.targetRef);
+              }
             }
           }
         }
