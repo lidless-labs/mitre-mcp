@@ -59,6 +59,7 @@ async function fetchMatrix(matrix: MatrixType, timeoutMs = DEFAULT_DOWNLOAD_TIME
   try {
     const response = await fetch(STIX_URLS[matrix], { signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) {
+      void response.body?.cancel().catch(() => undefined);
       throw new Error(`Failed to download ${matrix} ATT&CK data: ${response.status} ${response.statusText}`);
     }
     const data = (await response.json()) as StixBundle;

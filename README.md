@@ -214,7 +214,7 @@ mitre-mcp registers **39 tools**, **3 resources**, and **4 prompts**. The 19 cor
 | `MITRE_DOWNLOAD_TIMEOUT_MS` | `900000` | Total timeout for each STIX bundle download, including the response body, in milliseconds (15 minutes for large bundles on slow links) |
 | `MITRE_HTTP_TIMEOUT_MS` | `30000` | Timeout for each SOC HTTP request in milliseconds |
 
-Timeout values must be whole milliseconds from `1` through `4294967295`. Invalid values fall back to the documented default and emit a warning. STIX downloads use a total deadline that includes receiving and parsing the response body.
+Timeout values must be whole milliseconds from `1` through `2147483647`. Invalid values fall back to the documented default and emit a warning. STIX downloads use a total deadline that includes receiving and parsing the response body.
 
 ### SOC integration (all optional)
 
@@ -598,8 +598,9 @@ blindly resubmit to bypass the block. There is no automatic recovery for an
 unknown create outcome. Journal access failures stop writes before submission.
 
 SOC HTTP responses, including Wazuh authentication, have a 1 MiB limit checked
-against both declared and streamed bytes before parsing. A 30-second total
-request deadline includes body completion. For Wazuh this deadline covers both
+against both declared and streamed bytes before parsing. The default
+`MITRE_HTTP_TIMEOUT_MS` value is a 30-second total request deadline that
+includes body completion. For Wazuh this deadline covers both
 authentication and the following API request. Oversized, incomplete, and stalled
 responses return local errors without remote body text or exception causes.
 

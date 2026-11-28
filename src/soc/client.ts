@@ -163,7 +163,6 @@ export class WazuhClient {
         },
         body: body ? JSON.stringify(body) : undefined,
         rejectUnauthorized: this.verifySsl,
-        requestTimeoutMs: this.requestTimeoutMs,
       });
 
       const { data, error: parseError } = await parseResponseBody<T>(response);

@@ -5,7 +5,7 @@ import type { MatrixType, MitreConfig, SocConfig } from "./types.js";
 const VALID_MATRICES = new Set(["enterprise", "mobile", "ics"]);
 export const DEFAULT_HTTP_TIMEOUT_MS = 30_000;
 export const DEFAULT_DOWNLOAD_TIMEOUT_MS = 900_000;
-const MAX_TIMEOUT_MS = 4_294_967_295;
+const MAX_TIMEOUT_MS = 2_147_483_647;
 
 function timeoutFromEnv(name: string, fallback: number): number {
   const raw = process.env[name];

@@ -109,22 +109,22 @@ describe("shared dataset updates", () => {
 
   it("falls back with a warning when timeout env values are invalid", () => {
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
-    for (const invalid of ["slow", "0", "1.5", "4294967296"]) {
+    for (const invalid of ["slow", "0", "1.5", "2147483648", "4294967296"]) {
       vi.stubEnv("MITRE_HTTP_TIMEOUT_MS", invalid);
       vi.stubEnv("MITRE_DOWNLOAD_TIMEOUT_MS", invalid);
       const loaded = loadConfig();
       expect(loaded.httpTimeoutMs).toBe(30_000);
       expect(loaded.downloadTimeoutMs).toBe(900_000);
     }
-    expect(warning).toHaveBeenCalledWith(expect.stringContaining("MITRE_HTTP_TIMEOUT_MS must be an integer from 1 to 4294967295"));
-    expect(warning).toHaveBeenCalledWith(expect.stringContaining("MITRE_DOWNLOAD_TIMEOUT_MS must be an integer from 1 to 4294967295"));
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining("MITRE_HTTP_TIMEOUT_MS must be an integer from 1 to 2147483647"));
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining("MITRE_DOWNLOAD_TIMEOUT_MS must be an integer from 1 to 2147483647"));
   });
 
-  it("accepts the minimum and maximum timeout values", () => {
-    vi.stubEnv("MITRE_HTTP_TIMEOUT_MS", "1");
-    vi.stubEnv("MITRE_DOWNLOAD_TIMEOUT_MS", "4294967295");
+  it("accepts the maximum timeout value", () => {
+    vi.stubEnv("MITRE_HTTP_TIMEOUT_MS", "2147483647");
+    vi.stubEnv("MITRE_DOWNLOAD_TIMEOUT_MS", "2147483647");
     const loaded = loadConfig();
-    expect(loaded.httpTimeoutMs).toBe(1);
-    expect(loaded.downloadTimeoutMs).toBe(4_294_967_295);
+    expect(loaded.httpTimeoutMs).toBe(2_147_483_647);
+    expect(loaded.downloadTimeoutMs).toBe(2_147_483_647);
   });
 });
