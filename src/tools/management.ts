@@ -37,7 +37,7 @@ export function registerManagementTools(
           : {
             status: "started",
             matrices: config.matrices,
-            message: "The refresh is still running. Check mitre_data_version for the updated timestamp.",
+            message: "The refresh is still running. Check refreshStatus in mitre_data_version for the outcome.",
           };
         return {
           content: [
@@ -65,7 +65,7 @@ export function registerManagementTools(
 
   server.tool(
     "mitre_data_version",
-    "Get current ATT&CK data version, freshness, and object counts",
+    "Get current ATT&CK data version, freshness, object counts, and refresh status",
     {},
     READ_ONLY,
     async () => {
@@ -82,6 +82,7 @@ export function registerManagementTools(
                   matrices: config.matrices,
                   lastUpdated: lastUpdated || "never",
                   stats,
+                  refreshStatus: store.getRefreshStatus(),
                 },
                 null,
                 2,

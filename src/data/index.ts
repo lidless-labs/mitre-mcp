@@ -70,6 +70,7 @@ export class AttackDataStore {
   private config: MitreConfig;
   private loaded = false;
   private refreshPromise: Promise<void> | undefined;
+  private refreshStatus: "idle" | "running" | "completed" | "failed" = "idle";
 
   constructor(config: MitreConfig) {
     this.config = config;
@@ -103,10 +104,24 @@ export class AttackDataStore {
   // Every session uses this same promise and continues reading the old snapshot
   // while downloads are pending. A failed update is retryable on the next call.
   refresh(): Promise<void> {
-    this.refreshPromise ??= downloadAllMatrices(this.config.dataDir, this.config.matrices, this.config.downloadTimeoutMs)
-      .then((bundles) => { this.loadFromBundles(bundles); })
+    if (this.refreshPromise) return this.refreshPromise;
+
+    this.refreshStatus = "running";
+    this.refreshPromise = downloadAllMatrices(this.config.dataDir, this.config.matrices, this.config.downloadTimeoutMs)
+      .then((bundles) => {
+        this.loadFromBundles(bundles);
+        this.refreshStatus = "completed";
+      })
+      .catch((error: unknown) => {
+        this.refreshStatus = "failed";
+        throw error;
+      })
       .finally(() => { this.refreshPromise = undefined; });
     return this.refreshPromise;
+  }
+
+  getRefreshStatus() {
+    return this.refreshStatus;
   }
 
   loadFromBundles(bundles: Map<MatrixType, StixBundle>): void {

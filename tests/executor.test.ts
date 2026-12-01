@@ -1,9 +1,12 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { AttackDataStore } from "../src/data/index.js";
 import { createMcpServer } from "../src/index.js";
-import type { MitreConfig, StixObject } from "../src/types.js";
+import type { MitreConfig, StixBundle, StixObject } from "../src/types.js";
 
 const upstream = { url: "http://127.0.0.1:1", apiKey: "test-fixture" };
 const config: MitreConfig = {
@@ -18,8 +21,8 @@ const config: MitreConfig = {
   },
 };
 
-async function withClient(store: AttackDataStore, run: (client: Client) => Promise<void>) {
-  const server = createMcpServer(config, store);
+async function withClient(store: AttackDataStore, run: (client: Client) => Promise<void>, clientConfig = config) {
+  const server = createMcpServer(clientConfig, store);
   const client = new Client({ name: "executor-test", version: "1" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
@@ -78,7 +81,7 @@ it.each([
   await withClient(store, async (client) => {
     const result = await client.callTool({ name, arguments: {} });
     expect(result.isError).not.toBe(true);
-    expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(100_000);
+    expect(Buffer.byteLength(JSON.stringify(result), "utf8")).toBeLessThanOrEqual(90_000);
     const [block] = result.content as Array<{ type: string; text: string }>;
     const parsed = JSON.parse(block.text);
     expect(parsed._trust).toMatchObject({ trust: "untrusted", truncated: true });
@@ -87,25 +90,71 @@ it.each([
   });
 });
 
-it("reports a started refresh before the 60-second deadline", async () => {
-  const store = new AttackDataStore(config);
-  let finishRefresh!: () => void;
-  const refresh = new Promise<void>((resolve) => { finishRefresh = resolve; });
-  vi.spyOn(store, "refresh").mockReturnValue(refresh);
-  await withClient(store, async (client) => {
-    vi.useFakeTimers();
-    let status: string | undefined;
-    const call = client.callTool({ name: "mitre_update_data", arguments: {} }, undefined, { timeout: 70_000 })
-      .then((result) => {
-        const [block] = result.content as Array<{ text: string }>;
-        status = JSON.parse(block.text).status;
-      });
-    try {
-      await vi.advanceTimersByTimeAsync(59_000);
-      expect(status).toBe("started");
-    } finally {
-      finishRefresh();
-      await call;
-    }
+it("reports a late refresh failure after the 50-second reply and allows a successful retry", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "mitre-refresh-status-"));
+  const refreshConfig = { ...config, dataDir };
+  const oldTimestamp = "2026-01-01T00:00:00.000Z";
+  const bundle = (...ids: string[]): StixBundle => ({
+    type: "bundle",
+    id: "bundle--fixture",
+    objects: ids.map((id) => ({
+      type: "attack-pattern",
+      id: `attack-pattern--${id}`,
+      name: id,
+      external_references: [{ source_name: "mitre-attack", external_id: id }],
+    })),
   });
+  const store = new AttackDataStore(refreshConfig);
+  store.loadFromBundles(new Map([["enterprise", bundle("T1001")]]));
+  writeFileSync(join(dataDir, "metadata.json"), JSON.stringify({ lastUpdated: oldTimestamp }));
+  const rawError = "synthetic private download failure";
+  let rejectDownload!: (error: Error) => void;
+  const pendingDownload = new Promise<Response>((_resolve, reject) => { rejectDownload = reject; });
+  vi.stubGlobal("fetch", vi.fn()
+    .mockReturnValueOnce(pendingDownload)
+    .mockResolvedValueOnce(Response.json(bundle("T1002", "T1003"))));
+  try {
+    await withClient(store, async (client) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-02-01T00:00:00.000Z"));
+      async function readTool(name: string) {
+        const result = await client.callTool({ name, arguments: {} }, undefined, { timeout: 70_000 });
+        expect(result.isError).not.toBe(true);
+        const [block] = result.content as Array<{ text: string }>;
+        return block.text;
+      }
+
+      const idle = JSON.parse(await readTool("mitre_data_version"));
+      let updateReply: string | undefined;
+      const update = readTool("mitre_update_data").then((text) => { updateReply = text; });
+      await vi.advanceTimersByTimeAsync(49_999);
+      expect(updateReply).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(updateReply).toBeDefined();
+      await update;
+      expect(JSON.parse(updateReply!)).toMatchObject({ status: "started" });
+      const running = JSON.parse(await readTool("mitre_data_version"));
+
+      rejectDownload(new Error(rawError));
+      await vi.advanceTimersByTimeAsync(1);
+      const failedReply = await readTool("mitre_data_version");
+      expect(failedReply).not.toContain(rawError);
+      const failed = JSON.parse(failedReply);
+      expect(failed).toMatchObject({ refreshStatus: "failed", lastUpdated: oldTimestamp, stats: idle.stats });
+      expect(idle).toMatchObject({ refreshStatus: "idle", lastUpdated: oldTimestamp, stats: { techniques: 1 } });
+      expect(running).toMatchObject({ refreshStatus: "running", lastUpdated: oldTimestamp, stats: idle.stats });
+      expect(store.getTechnique("T1001")?.name).toBe("T1001");
+
+      const newTimestamp = "2026-02-01T00:00:50.001Z";
+      expect(JSON.parse(await readTool("mitre_update_data"))).toMatchObject({ status: "updated", lastUpdated: newTimestamp });
+      expect(JSON.parse(await readTool("mitre_data_version"))).toMatchObject({
+        refreshStatus: "completed", lastUpdated: newTimestamp, stats: { techniques: 2 },
+      });
+      expect(store.getTechnique("T1001")).toBeUndefined();
+      expect(store.getTechnique("T1002")?.name).toBe("T1002");
+    }, refreshConfig);
+  } finally {
+    vi.unstubAllGlobals();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
 });

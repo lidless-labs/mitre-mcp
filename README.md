@@ -128,8 +128,8 @@ mitre-mcp registers **42 tools**, **3 resources**, and **4 prompts**. The 22 cor
 | `mitre_map_alert_to_technique` | Map security alerts to likely ATT&CK techniques |
 | `mitre_technique_overlap` | Find technique overlap between groups for attribution |
 | `mitre_attack_path` | Generate possible attack paths through the kill chain |
-| `mitre_update_data` | Force a local ATT&CK data refresh. After 50 seconds, returns `started` if the refresh is still running. Check `mitre_data_version` for the updated timestamp. |
-| `mitre_data_version` | Get current data version and object counts |
+| `mitre_update_data` | Force a local ATT&CK data refresh. After 50 seconds, returns `started` if the refresh is still running. Check `refreshStatus` in `mitre_data_version` for the outcome. |
+| `mitre_data_version` | Get current data version, object counts, and refresh status (`idle`, `running`, `completed`, or `failed`) |
 
 `mitre_detection_coverage` matches each supplied value to data-component names exactly or by case-insensitive word-boundary prefixes. For example, `Process` matches `Process Creation` and `Process Access`, while `Log` does not match `Logon Session Creation`. It also accepts ATT&CK data-component IDs such as `DC0001` and legacy values in `DataSource: Component` form.
 
