@@ -9,6 +9,7 @@ export default defineConfig({
   splitting: false,
   sourcemap: true,
   dts: true,
+  noExternal: ["@lidless-labs/effect-operator-kit"],
   banner: {
     js: "#!/usr/bin/env node",
   },

@@ -1,3 +1,4 @@
+import { annotate } from "@lidless-labs/effect-operator-kit";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AttackDataStore } from "../data/index.js";
@@ -56,6 +57,7 @@ export function registerWazuhTools(
     "mitre_wazuh_status",
     "Get Wazuh manager status, agent summary, and rule statistics",
     {},
+    annotate({ readOnly: true, openWorld: true }),
     async () => {
       try {
         const [managerRes, agentsRes, rulesRes] = await Promise.all([
@@ -111,6 +113,7 @@ export function registerWazuhTools(
         .optional()
         .describe("Agent platform (windows, linux, macos)"),
     },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ ruleId, ruleDescription, ruleGroups, agentPlatform }) => {
       try {
         const matchedTechniques: Array<{
@@ -291,6 +294,7 @@ export function registerWazuhTools(
         .optional()
         .describe("Minimum rule level to include (1-15)"),
     },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ ruleGroup, level }) => {
       try {
         // Fetch rules from Wazuh
@@ -420,6 +424,7 @@ export function registerWazuhTools(
       agentId: z.string().optional().describe("Filter by agent ID"),
       search: z.string().optional().describe("Search term in alert descriptions"),
     },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ limit, level, agentId, search }) => {
       try {
         const n = Math.min(limit || 10, 100);

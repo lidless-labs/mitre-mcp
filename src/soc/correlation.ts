@@ -1,3 +1,4 @@
+import { annotate } from "@lidless-labs/effect-operator-kit";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { externalDataJson, socRequestError, socFailure } from "./util.js";
@@ -17,6 +18,7 @@ export function registerCorrelationTools(
     "mitre_soc_status",
     "Get connection status for all configured SOC integrations (Wazuh, TheHive, Cortex, MISP)",
     {},
+    annotate({ readOnly: true, openWorld: true }),
     async () => {
       try {
         const status: Record<string, { connected: boolean; details?: unknown; error?: string }> = {};
@@ -83,6 +85,7 @@ export function registerCorrelationTools(
         .array(z.string())
         .describe("ATT&CK technique IDs to search across all platforms"),
     },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ techniques }) => {
       try {
         const resolvedTechs = techniques

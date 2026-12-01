@@ -1,3 +1,4 @@
+import { annotate } from "@lidless-labs/effect-operator-kit";
 import { operationClient } from "./operation.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -35,6 +36,7 @@ export function registerCortexTools(
     "mitre_cortex_analyzer_coverage",
     "Map Cortex analyzers to ATT&CK data sources and calculate technique detection potential",
     {},
+    annotate({ readOnly: true, openWorld: true }),
     async () => {
       try {
         // Get list of available analyzers
@@ -201,6 +203,7 @@ export function registerCortexTools(
           "Must be true to actually submit live analyzer jobs to Cortex against the observable. Defaults to false (dry-run: returns the analyzers that would run without submitting). Can also be globally enabled via MITRE_SOC_ALLOW_WRITES.",
         ),
     },
+    annotate({ destructive: true, openWorld: true }),
     async ({ data, dataType, analyzers, tlp, confirm, operationKey }) => {
       let operation: Awaited<ReturnType<typeof operationClient>> | undefined;
       try {

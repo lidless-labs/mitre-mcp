@@ -48,6 +48,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@lidless-labs/effect-operator-kit": "github:lidless-labs/effect-operator-kit#f4f674f42688bbf88af89861c8675638c91a8fce",
     "@types/node": "^25.6.0",
     "tsup": "^8.4.0",
     "tsx": "^4.19.3",

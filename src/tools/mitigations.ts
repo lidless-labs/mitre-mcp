@@ -1,3 +1,4 @@
+import { READ_ONLY } from "@lidless-labs/effect-operator-kit";
 import { referenceDataJson } from "../output.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -15,6 +16,7 @@ export function registerMitigationTools(
         .string()
         .describe('Mitigation ID (e.g., "M1036")'),
     },
+    READ_ONLY,
     async ({ mitigationId }) => {
       try {
         const mitigation = store.getMitigation(mitigationId);
@@ -82,6 +84,7 @@ export function registerMitigationTools(
         .string()
         .describe("ATT&CK technique ID (e.g., T1059.001)"),
     },
+    READ_ONLY,
     async ({ techniqueId }) => {
       try {
         const technique = store.getTechnique(techniqueId);
@@ -142,6 +145,7 @@ export function registerMitigationTools(
     {
       query: z.string().describe("Keyword search for mitigations"),
     },
+    READ_ONLY,
     async ({ query }) => {
       try {
         const results = store.searchMitigations(query);

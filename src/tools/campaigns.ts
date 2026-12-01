@@ -1,3 +1,4 @@
+import { READ_ONLY } from "@lidless-labs/effect-operator-kit";
 import { referenceDataJson } from "../output.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -15,6 +16,7 @@ export function registerCampaignTools(
         .array(z.string())
         .describe("List of observed technique IDs (e.g., ['T1059.001', 'T1053.005'])"),
     },
+    READ_ONLY,
     async ({ techniques }) => {
       try {
         const observedTechniques = techniques
@@ -201,6 +203,7 @@ export function registerCampaignTools(
         .optional()
         .describe("Campaign name"),
     },
+    READ_ONLY,
     async ({ campaignId, name }) => {
       try {
         const lookup = campaignId || name;
@@ -300,6 +303,7 @@ export function registerCampaignTools(
     "mitre_list_campaigns",
     "List all known ATT&CK campaigns with names, dates, and brief descriptions",
     {},
+    READ_ONLY,
     async () => {
       try {
         const campaigns = store.getAllCampaigns().map((c) => ({
@@ -350,6 +354,7 @@ export function registerCampaignTools(
         .optional()
         .describe("Find campaigns using a specific technique ID"),
     },
+    READ_ONLY,
     async ({ query, technique }) => {
       try {
         const results = store.searchCampaigns({ query, technique });

@@ -1,3 +1,4 @@
+import { READ_ONLY } from "@lidless-labs/effect-operator-kit";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AttackDataStore } from "../data/index.js";
@@ -34,6 +35,7 @@ export function registerDetectionTools(server: McpServer, store: AttackDataStore
     {
       id: z.string().describe("ATT&CK detection strategy ID (e.g., DET0103)"),
     },
+    READ_ONLY,
     async ({ id }) => {
       try {
         const normalizedId = id.trim().toUpperCase();
@@ -98,6 +100,7 @@ export function registerDetectionTools(server: McpServer, store: AttackDataStore
       platform: z.string().optional().describe("Filter by analytic platform (e.g., Windows, Linux, Cloud)"),
       dataComponent: z.string().optional().describe("Filter by analytic data component name"),
     },
+    READ_ONLY,
     async ({ query, technique, platform, dataComponent }) => {
       try {
         const analyticsByStixId = new Map(store.getAllAnalytics().map((analytic) => [analytic.stixId, analytic]));
@@ -171,6 +174,7 @@ export function registerDetectionTools(server: McpServer, store: AttackDataStore
     {
       id: z.string().describe("ATT&CK analytic ID (e.g., AN0001)"),
     },
+    READ_ONLY,
     async ({ id }) => {
       try {
         const normalizedId = id.trim().toUpperCase();

@@ -1,3 +1,4 @@
+import { READ_ONLY } from "@lidless-labs/effect-operator-kit";
 import { referenceDataJson } from "../output.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -66,6 +67,7 @@ export function registerDataSourceTools(
         .optional()
         .describe('Data source name (e.g., "Process")'),
     },
+    READ_ONLY,
     async ({ dataSourceId, name }) => {
       try {
         const lookup = dataSourceId || name;
@@ -150,6 +152,7 @@ export function registerDataSourceTools(
           "List of data source names you collect (e.g., ['Process', 'Network Traffic', 'File'])",
         ),
     },
+    READ_ONLY,
     async ({ availableDataSources }) => {
       try {
         const allTechniques = store.getAllTechniques();
