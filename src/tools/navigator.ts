@@ -1,3 +1,4 @@
+import { READ_ONLY } from "@lidless-labs/effect-operator-kit";
 import { referenceDataJson } from "../output.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -87,6 +88,7 @@ export function registerNavigatorTools(
         .optional()
         .describe("Show sub-techniques (default: true)"),
     },
+    READ_ONLY,
     async ({
       mode,
       name: layerName,

@@ -1,3 +1,4 @@
+import { READ_ONLY } from "@lidless-labs/effect-operator-kit";
 import { referenceDataJson } from "../output.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -26,6 +27,7 @@ export function registerMappingTools(
         .optional()
         .describe("Target platform (e.g., Windows, Linux)"),
     },
+    READ_ONLY,
     async ({ alertType, indicators, platform }) => {
       try {
         const keywords = extractKeywords(alertType, indicators || []);
@@ -127,6 +129,7 @@ export function registerMappingTools(
         .optional()
         .describe("Technique IDs to find groups sharing these techniques"),
     },
+    READ_ONLY,
     async ({ groupIds, techniques }) => {
       try {
         if (groupIds && groupIds.length >= 2) {
@@ -255,6 +258,7 @@ export function registerMappingTools(
         .optional()
         .describe("Target tactic to reach (e.g., exfiltration)"),
     },
+    READ_ONLY,
     async ({ startTechnique, targetTactic }) => {
       try {
         const startTech = store.getTechnique(startTechnique);

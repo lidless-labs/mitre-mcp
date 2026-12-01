@@ -1,3 +1,4 @@
+import { annotate } from "@lidless-labs/effect-operator-kit";
 import { operationClient } from "./operation.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -16,6 +17,7 @@ export function registerMispTools(
     {
       eventId: z.string().describe("MISP event ID"),
     },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ eventId }) => {
       try {
         const safeEventId = safePathSegment(eventId, "eventId");
@@ -263,6 +265,7 @@ export function registerMispTools(
         .optional()
         .describe("Maximum results (default: 25)"),
     },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ techniqueId, groupName, indicatorType, limit }) => {
       try {
         const searchBody: Record<string, unknown> = {
@@ -410,6 +413,7 @@ export function registerMispTools(
           "Must be true to actually create the event in MISP. Defaults to false (dry-run: returns the event that would be created without writing). Can also be globally enabled via MITRE_SOC_ALLOW_WRITES.",
         ),
     },
+    annotate({ destructive: true, openWorld: true }),
     async ({ info, techniques, threatLevel, distribution, attributes, confirm, operationKey }) => {
       let operation: Awaited<ReturnType<typeof operationClient>> | undefined;
       try {
@@ -515,6 +519,7 @@ export function registerMispTools(
       limit: z.number().optional().describe("Number of events (default: 10)"),
       searchTag: z.string().optional().describe("Filter by tag (e.g., technique ID)"),
     },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ limit, searchTag }) => {
       try {
         const searchBody: Record<string, unknown> = {

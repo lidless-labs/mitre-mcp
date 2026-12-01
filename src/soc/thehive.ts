@@ -1,3 +1,4 @@
+import { annotate } from "@lidless-labs/effect-operator-kit";
 import { operationClient } from "./operation.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -20,6 +21,7 @@ export function registerTheHiveTools(
         .optional()
         .describe("Add ATT&CK technique tags to the case (default: false, read-only analysis)"),
     },
+    annotate({ destructive: true, openWorld: true }),
     async ({ caseId, addTags }) => {
       try {
         const safeCaseId = safePathSegment(caseId, "caseId");
@@ -254,6 +256,7 @@ export function registerTheHiveTools(
           "Must be true to actually create the case in TheHive. Defaults to false (dry-run: returns the case that would be created without writing). Can also be globally enabled via MITRE_SOC_ALLOW_WRITES.",
         ),
     },
+    annotate({ destructive: true, openWorld: true }),
     async ({ title, description, techniques, severity, tlp, observables, confirm, operationKey }) => {
       let operation: Awaited<ReturnType<typeof operationClient>> | undefined;
       try {
@@ -407,6 +410,7 @@ export function registerTheHiveTools(
         .optional()
         .describe("Filter by case status"),
     },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ limit, techniqueFilter, status }) => {
       try {
         const query: unknown[] = [{ _name: "listCase" }];

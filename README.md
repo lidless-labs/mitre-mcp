@@ -128,7 +128,7 @@ mitre-mcp registers **42 tools**, **3 resources**, and **4 prompts**. The 22 cor
 | `mitre_map_alert_to_technique` | Map security alerts to likely ATT&CK techniques |
 | `mitre_technique_overlap` | Find technique overlap between groups for attribution |
 | `mitre_attack_path` | Generate possible attack paths through the kill chain |
-| `mitre_update_data` | Force update of the local ATT&CK data cache |
+| `mitre_update_data` | Force a local ATT&CK data refresh. After 50 seconds, returns `started` if the refresh is still running. Check `mitre_data_version` for the updated timestamp. |
 | `mitre_data_version` | Get current data version and object counts |
 
 `mitre_detection_coverage` matches each supplied value to data-component names exactly or by case-insensitive word-boundary prefixes. For example, `Process` matches `Process Creation` and `Process Access`, while `Log` does not match `Logon Session Creation`. It also accepts ATT&CK data-component IDs such as `DC0001` and legacy values in `DataSource: Component` form.
@@ -624,3 +624,5 @@ Overlong keys are omitted. Object notices report truncation. Array results can
 be shortened or omitted while preserving the array shape, so narrow requests
 when evidence is missing. These limits apply to returned evidence, independently
 of the SOC HTTP byte and deadline limits.
+Serialized MCP tool results also have a 90,000-byte limit. Large listings
+keep as many complete rows as fit, with the total count and a truncation notice.

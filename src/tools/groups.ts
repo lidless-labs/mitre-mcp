@@ -1,3 +1,4 @@
+import { READ_ONLY } from "@lidless-labs/effect-operator-kit";
 import { referenceDataJson } from "../output.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -20,6 +21,7 @@ export function registerGroupTools(
         .optional()
         .describe('Group name or alias (e.g., "APT28")'),
     },
+    READ_ONLY,
     async ({ groupId, name }) => {
       try {
         const lookup = groupId || name;
@@ -112,6 +114,7 @@ export function registerGroupTools(
         .optional()
         .describe("Find groups using a specific technique ID"),
     },
+    READ_ONLY,
     async ({ query, technique }) => {
       try {
         const results = store.searchGroups({ query, technique });
@@ -153,6 +156,7 @@ export function registerGroupTools(
     "mitre_list_groups",
     "List all known threat groups with names, aliases, and brief descriptions",
     {},
+    READ_ONLY,
     async () => {
       try {
         const groups = store.getAllGroups().map((g) => ({

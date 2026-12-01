@@ -1,3 +1,4 @@
+import { READ_ONLY } from "@lidless-labs/effect-operator-kit";
 import { referenceDataJson } from "../output.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -20,6 +21,7 @@ export function registerSoftwareTools(
         .optional()
         .describe('Software name (e.g., "Cobalt Strike")'),
     },
+    READ_ONLY,
     async ({ softwareId, name }) => {
       try {
         const lookup = softwareId || name;
@@ -116,6 +118,7 @@ export function registerSoftwareTools(
         .optional()
         .describe("Filter by software type"),
     },
+    READ_ONLY,
     async ({ query, technique, type }) => {
       try {
         const results = store.searchSoftware({ query, technique, type });

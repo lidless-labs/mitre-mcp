@@ -1,3 +1,4 @@
+import { READ_ONLY } from "@lidless-labs/effect-operator-kit";
 import { referenceDataJson } from "../output.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -16,6 +17,7 @@ export function registerTacticTools(
         .optional()
         .describe("ATT&CK matrix to list tactics for (default: enterprise)"),
     },
+    READ_ONLY,
     async () => {
       try {
         const tactics = store.getAllTactics().map((t) => {
@@ -58,6 +60,7 @@ export function registerTacticTools(
           'Tactic ID (e.g., "TA0001") or short name (e.g., "initial-access")',
         ),
     },
+    READ_ONLY,
     async ({ tacticId }) => {
       try {
         const tactic = store.getTactic(tacticId);

@@ -1,3 +1,4 @@
+import { READ_ONLY } from "@lidless-labs/effect-operator-kit";
 import { referenceDataJson } from "../output.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -15,6 +16,7 @@ export function registerTechniqueTools(
         .string()
         .describe("ATT&CK technique ID (e.g., T1059, T1059.001)"),
     },
+    READ_ONLY,
     async ({ techniqueId }) => {
       try {
         const technique = store.getTechnique(techniqueId);
@@ -131,6 +133,7 @@ export function registerTechniqueTools(
         .optional()
         .describe("Filter parent techniques vs sub-techniques"),
     },
+    READ_ONLY,
     async ({ query, tactic, platform, dataSource, isSubtechnique }) => {
       try {
         const results = store.searchTechniques({
