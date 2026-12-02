@@ -20,6 +20,8 @@ The declared Node minimum is 20.18.1, the minimum already required by Undici.
 - Production dependencies include the audited cross-spawn 7.1.2 resolution.
 
 ### Changed
+- The explicit HTTP listener uses the shared strict transport. During shutdown,
+  in-flight calls can finish within a five-second grace period.
 - Revoked technique, group, software, and mitigation lookups now include the
   replacement ID and name when the ATT&CK bundle provides a `revoked-by` link.
 - `attack technique <id>` now prints the replacement for revoked techniques.

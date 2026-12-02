@@ -60,11 +60,12 @@ async function connect(url: string) {
 }
 
 describe("authenticated Streamable HTTP", () => {
-  it.each([undefined, "Bearer wrong-token"])("rejects invalid authentication: %s", async (authorization) => {
+  it.each([undefined, "Bearer wrong-token", `Bearer  ${TOKEN}`])("rejects invalid authentication: %s", async (authorization) => {
     const url = await start();
     const response = await fetch(`${url}/mcp`, { method: "POST", headers: authorization ? { authorization } : {} });
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toBe("Bearer");
+    expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
     expect(await response.text()).toBe("Unauthorized");
   });
 
@@ -72,6 +73,34 @@ describe("authenticated Streamable HTTP", () => {
     const response = await fetch(`${await start()}/healthz`);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: "ok" });
+  });
+
+  it("matches request paths and origins literally and ignores extra allowlist settings", async () => {
+    const url = await start({
+      MITRE_MCP_HTTP_ALLOWED_ORIGINS: "https://proxy.example.com",
+      MITRE_MCP_HTTP_ALLOWED_HOSTS: "proxy.example.com",
+    });
+    const cases = [
+      { path: "/healthz?probe=1", headers: {}, status: 404 },
+      { path: "/mcp?probe=1", headers: {}, status: 404 },
+      { path: "/healthz", headers: { origin: `${url}/` }, status: 403 },
+      { path: "/healthz", headers: { origin: "https://proxy.example.com" }, status: 403 },
+      { path: "/healthz", headers: { host: "proxy.example.com" }, status: 403 },
+    ];
+    for (const { path, headers, status } of cases) {
+      const response = await new Promise<{ status?: number; body: string }>((resolve, reject) => {
+        const req = request(`${url}${path}`, { headers }, (res) => {
+          res.setEncoding("utf8");
+          let body = "";
+          res.on("data", (chunk: string) => { body += chunk; });
+          res.on("end", () => resolve({ status: res.statusCode, body }));
+          res.on("error", reject);
+        });
+        req.on("error", reject);
+        req.end();
+      });
+      expect(response).toEqual({ status, body: status === 404 ? "Not found" : "Forbidden" });
+    }
   });
 
   it("lists tools using the SDK client and terminates its session", async () => {
@@ -144,13 +173,17 @@ describe("authenticated Streamable HTTP", () => {
     await expect(start({ MITRE_MCP_HTTP_HOST: host })).rejects.toThrow(/not a wildcard/);
   });
 
+  it.each([" localhost", "localhost ", "[::1]"])("refuses noncanonical bind host %s", async (host) => {
+    await expect(start({ MITRE_MCP_HTTP_HOST: host })).rejects.toThrow(/MITRE_MCP_HTTP_HOST/);
+  });
+
   it("accepts a token with surrounding whitespace from a secrets file", async () => {
     const url = await start({ MITRE_MCP_HTTP_TOKEN: `  ${TOKEN}\n` });
     const { client } = await connect(url);
     expect((await client.listTools()).tools.some((tool) => tool.name === "mitre_data_version")).toBe(true);
   });
 
-  it.each(["-1", "65536", "abc", "3000suffix", "1.5"])("refuses invalid port %s", async (port) => {
+  it.each(["-1", "65536", "abc", "3000suffix", "1.5", " 0 "])("refuses invalid port %s", async (port) => {
     configure({ MITRE_MCP_HTTP_PORT: port });
     await expect(createHttpServer()).rejects.toThrow(/MITRE_MCP_HTTP_PORT/);
   });
@@ -267,4 +300,24 @@ describe("authenticated Streamable HTTP", () => {
     await Promise.all([http!.close(), http!.close()]);
     await expect(fetch(`${url}/healthz`)).rejects.toThrow();
   });
+
+  it("finishes an in-flight tool call during shutdown", async () => {
+    const url = await start();
+    const { client } = await connect(url);
+    let finish!: () => void;
+    const refresh = vi.spyOn(AttackDataStore.prototype, "refresh")
+      .mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
+    const result = client.callTool({ name: "mitre_update_data", arguments: {} }, undefined, { timeout: 1_500 });
+    void result.catch(() => undefined);
+    let closing: Promise<void> | undefined;
+    try {
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      closing = http!.close();
+      finish();
+      expect((await result).isError).not.toBe(true);
+    } finally {
+      finish();
+      await closing;
+    }
+  }, 10_000);
 });
