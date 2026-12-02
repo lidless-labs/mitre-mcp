@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-02
+
+The declared Node minimum is 20.18.1, the minimum already required by Undici.
+
+### Highlights
+- Authenticated Streamable HTTP is available on the existing MCP executable.
+- MCP tool output is capped at 90,000 UTF-8 bytes.
+- Tool annotations distinguish read and write operations.
+- ATT&CK refresh reports its terminal status through `mitre_data_version`.
+  A failed refresh preserves the previous snapshot.
+- Production dependencies include the audited cross-spawn 7.1.2 resolution.
+
 ### Changed
 - Revoked technique, group, software, and mitigation lookups now include the
   replacement ID and name when the ATT&CK bundle provides a `revoked-by` link.
