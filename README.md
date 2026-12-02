@@ -369,7 +369,7 @@ Codex writes the entry to `~/.codex/config.toml` under `[mcp_servers.mitre-attac
 
 ## Prerequisites
 
-- Node.js 20 or later
+- Node.js 20.18.1 or later
 - Internet access for the initial ATT&CK data download (cached locally after the first run)
 - (Optional) Wazuh, TheHive, Cortex, and/or MISP instances for SOC integration
 

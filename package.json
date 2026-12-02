@@ -1,6 +1,6 @@
 {
   "name": "mitre-mcp",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "MCP server for MITRE ATT&CK knowledge base - technique lookup, threat intelligence, detection coverage analysis",
   "type": "module",
   "main": "dist/index.js",
@@ -40,7 +40,7 @@
     "stix"
   ],
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=20.18.1"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
