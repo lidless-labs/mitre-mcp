@@ -1,0 +1,24 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.lidless-labs/mitre-mcp",
+  "title": "MITRE ATT&CK MCP Server",
+  "description": "Local MITRE ATT&CK MCP server for technique mapping, threat group profiling, and coverage gaps.",
+  "version": "2.1.1",
+  "websiteUrl": "https://lidless.dev/mitre-mcp",
+  "repository": {
+    "url": "https://github.com/lidless-labs/mitre-mcp",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "mitre-mcp",
+      "version": "2.1.1",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
