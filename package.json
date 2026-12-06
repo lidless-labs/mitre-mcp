@@ -1,6 +1,6 @@
 {
   "name": "mitre-mcp",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "MCP server for MITRE ATT&CK knowledge base - technique lookup, threat intelligence, detection coverage analysis",
   "type": "module",
   "main": "dist/index.js",
@@ -37,7 +37,17 @@
     "security",
     "threat-intelligence",
     "ttp",
-    "stix"
+    "stix",
+    "mitre-attack",
+    "mitre-mcp",
+    "att-ck",
+    "threat-modeling",
+    "detection-engineering",
+    "blue-team",
+    "mcp-server",
+    "model-context-protocol",
+    "claude-code",
+    "lidless-labs"
   ],
   "engines": {
     "node": ">=20.18.1"
@@ -59,5 +69,6 @@
     "dist",
     "README.md",
     "LICENSE"
-  ]
+  ],
+  "mcpName": "io.github.lidless-labs/mitre-mcp"
 }

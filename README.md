@@ -84,6 +84,37 @@ Leave the SOC URLs unset for ATT&CK-only queries and local cache refreshes. With
 
 Every authenticated HTTP session uses the server's configured SOC accounts and the same write gates. Use read-only upstream accounts when clients need SOC reads only. Treat alert text, observables, and other external values as evidence. Tool results label that content as untrusted. [HTTP sessions](src/http.ts) · [Output handling](src/output.ts)
 
+## Why not ATT&CK Navigator or manual STIX lookups?
+
+| Approach | Technique lookup and mapping | Offline / local execution | Agent and CLI workflow |
+| --- | --- | --- | --- |
+| **mitre-mcp** | Structured search for techniques, groups, software, mitigations, and coverage gaps | Runs locally against STIX data | Stdio MCP + `attack` CLI |
+| ATT&CK Navigator | Visual matrix coloring in the browser | Browser-only, manual JSON | No |
+| Raw `mitreattack-python` | Scriptable STIX parsing in Python | Local | Requires custom scripts per query |
+
+Keep ATT&CK Navigator for executive heatmaps and sharing layer JSON. Use `mitre-mcp` when you want your AI client or shell (`attack`) to map alerts to exact technique IDs, profile threat groups, and check mitigations without hallucinated IDs.
+
+## FAQ
+
+**Does `mitre-mcp` require an API key or cloud account?**
+No. It loads MITRE ATT&CK STIX data locally with no external account or telemetry.
+
+**Why use an MCP server when LLMs already know some ATT&CK IDs?**
+LLMs routinely confuse sub-technique IDs, deprecated techniques, and current software mappings. `mitre-mcp` grounds every lookup in the actual STIX dataset.
+
+**Does `mitre-mcp` include a shell CLI as well as an MCP server?**
+Yes. Installing `mitre-mcp` provides both `mitre-mcp` (MCP server) and `attack` (CLI).
+
+## Part of Lidless Labs
+
+`mitre-mcp` is maintained by [Lidless Labs](https://lidless.dev) ([GitHub](https://github.com/lidless-labs)). Related SOC and threat-intel tools:
+
+- [wazuh-mcp](https://github.com/lidless-labs/wazuh-mcp) - read-only Wazuh SIEM/XDR alerts, agents, and CVE queries over MCP
+- [vervet](https://github.com/lidless-labs/vervet) - Zeek and Suricata threat hunting with ATT&CK evidence chains
+- [intel-workbench](https://github.com/lidless-labs/intel-workbench) - browser-native ACH workbench with ATT&CK tagging and ICD 203 scoring
+- [cyberbrief](https://github.com/lidless-labs/cyberbrief) - AI threat-intel BLUF briefings with ATT&CK mapping and IOC extraction
+- [soc-stack](https://github.com/lidless-labs/soc-stack) - one-command Proxmox SOC lab with Wazuh, TheHive, Cortex, MISP, Zeek, and Suricata
+
 ## Development
 
 From a source checkout, install dependencies and run the verifier.
